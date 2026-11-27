@@ -184,7 +184,7 @@
     // контур государства, которого нет в списке (удалено), не рисуем: иначе он закрашивался жёлтым по умолчанию
     vector.setTerritories(bordersGeo.features.filter((f) => state.byId.has(f.properties.id)), (id) => {
       const s = state.byId.get(id);
-      return s ? { color: s.color, selected: state.selected === id, regions: (s.public && s.public.provinces) || null, style: s.style } : null;
+      return s ? { color: s.color, selected: state.selected === id, regions: s.public?.provinces, built: s.public?.built, style: s.style } : null;
     });
     // города, деревни и постройки, которые стоят на карте сами по себе (без хозяина или захваченные)
     vector.setObjects((bordersGeo && bordersGeo.objects) || [], objOwner);
@@ -743,7 +743,7 @@
     const f = bordersGeo && bordersGeo.features.find((x) => x.properties.id === id), s = state.byId.get(id);
     const pv = f && f.properties.provinces;
     if (!pv || !pv.towns || !window.VPISettlements) return [];
-    const prep = window.VPISettlements.prepare(pv, (s && s.public && s.public.provinces) || null, (s && s.color) || "#FFD700", s && s.style);
+    const prep = vector?.prepareSettlements(f, s?.public?.provinces, s?.color || "#FFD700", s?.style, s?.public?.built);
     return prep ? window.VPISettlements.itemsToObjects(prep.items, "", s ? s.name : id, s && s.style) : [];
   }
   $("#deleteForm").addEventListener("change", (e) => {
@@ -1817,8 +1817,9 @@
       map, nativeZ: NATIVE_Z, mountains, lakes,
       states: ((state.data && state.data.states) || []).map((s) => ({ id: s.id, name: s.name, color: s.color })),
       borders: bordersGeo,
+      prepareSettlements: vector.prepareSettlements,
       objects: (bordersGeo && bordersGeo.objects) || [],
-      info: (id) => { const s = state.byId.get(id); return s ? { regions: (s.public && s.public.provinces) || null, style: s.style } : null; },
+      info: (id) => { const s = state.byId.get(id); return s ? { regions: s.public?.provinces, built: s.public?.built, style: s.style } : null; },
       loadGrid: async () => (DEMO ? null : (await api.admin("adminGetGrid")).grid),
       // провинции — это регионы из таблицы государства
       loadRegions: async (id) => {

@@ -369,9 +369,8 @@
     if (m) return { name: m[1], n: Number(m[2]) };
     return { name: s, n: 1 };
   }
-  // Где ставить: сельское — на полях у деревень, порт и рыбный промысел — на берегу, остальное — вокруг города
+  // Для морских построек предпочитаем сохранённое место на берегу.
   const COASTAL = new Set(["Порт", "Великая гавань", "Рыбный промысел"]);
-  const placeOf = (b) => (!b ? "spot" : COASTAL.has(b.name) ? "coast" : b.cat === "farm" ? "field" : "spot");
 
   /* ---------------- подготовка и рисование на плитках ---------------- */
 
@@ -397,36 +396,65 @@
     return { b: [x0, y0, x1, y1], p };
   }
 
-  /* Постройки игрока по местам: сельские — на полях у деревень, порт — на берегу, остальное — вокруг города,
-   * дорогие ближе к городу. Одного здания рисуется не больше трёх штук. Место, куда админ передвинул
-   * постройку (town.place["Порт#0"]), важнее автоматического. Возвращает [{key, name, b, at, tip}]. */
-  function placeBuildings(t, reg, nv) {
+  // Закреплённые постройки сохраняют координаты. Остальные занимают ближайшие свободные места.
+  function placeBuildings(t, reg, nv, allowed, extra = []) {
     const VB = window.VPIBuildings;
     const list = [];
-    for (const raw of (reg && reg.buildings) || []) {
-      const { name, n } = parseBuilding(raw), b = VB.findBuilding(name);
-      const have = list.filter((x) => x.name === name).length;
-      for (let k = 0; k < Math.min(n, 3 - have); k++) list.push({ name, b, key: name + "#" + (have + k) });
-    }
-    list.sort((p, q) => (q.b ? q.b.cost : 0) - (p.b ? p.b.cost : 0));
-    const place = t.place || {};
-    // места, где уже стоят закреплённые постройки, автоматическим не отдаём (иначе две постройки в одной точке)
-    const pinned = list.map((x) => place[x.key]).filter((pt) => Array.isArray(pt));
-    const free = (pt) => !pinned.some((q) => Math.hypot(q[0] - pt[0], q[1] - pt[1]) < 40);
-    const spots = t.spots.filter(free), fields = t.fields.slice(0, nv * 2).concat(t.fields.slice(nv * 2)).filter(free);
-    let coast = t.coast && free(t.coast) ? t.coast : null;
-    const out = [];
-    for (const { name, b, key } of list) {
-      let at = Array.isArray(place[key]) ? place[key] : null;
-      if (!at) {
-        const where = placeOf(b);
-        if (where === "coast" && coast) { at = coast; coast = null; }
-        else if (where === "field" && fields.length) at = fields.shift();
-        else if (spots.length) at = spots.shift();
-        else if (fields.length) at = fields.shift();
+    for (const group of [{ town: t.name, buildings: reg?.buildings || [] }, ...extra]) {
+      const counts = new Map();
+      for (const raw of group.buildings) {
+        const { name, n } = parseBuilding(raw);
+        counts.set(name, (counts.get(name) || 0) + n);
       }
-      if (!at) continue;
-      out.push({ key, name, b, at, tip: { name: b ? b.name : name, town: t.name, building: true } });
+      for (const [name, count] of counts) {
+        const b = VB.findBuilding(name);
+        if (count > 0) list.push({ name, b, count, town: group.town, displayOnly: !!group.displayOnly });
+      }
+    }
+    if (!list.length) return [];
+    list.sort((p, q) => p.displayOnly - q.displayOnly || (q.b ? q.b.cost : 0) - (p.b ? p.b.cost : 0));
+    const place = t.place || {};
+    const used = [];
+    const pins = new Map();
+    for (const [key, at] of Object.entries(place)) {
+      const sep = key.lastIndexOf("#"), name = key.slice(0, sep), index = Number(key.slice(sep + 1));
+      if (!Array.isArray(at) || !list.some(g => !g.displayOnly && g.name === name && index >= 0 && index < g.count)) continue;
+      if (!pins.has(name)) pins.set(name, new Map());
+      pins.get(name).set(index, at);
+      used.push(at);
+    }
+    used.push(...(t.villages || []).slice(0, nv));
+    const free = (pt, gap) => used.every(q => Math.hypot(q[0] - pt[0], q[1] - pt[1]) >= gap);
+    const saved = [...(t.spots || []), ...(t.fields || [])].sort((a, b) =>
+      Math.hypot(a[0] - t.x, a[1] - t.y) - Math.hypot(b[0] - t.x, b[1] - t.y));
+    // Старые карты иногда вообще не имеют spots. Ищем места от города наружу, в его провинции.
+    function* rings(radii, gap) {
+      if (!allowed) return;
+      const phase = hashStr(t.name) / 4294967296 * 2 * Math.PI;
+      for (const r of radii) {
+        const steps = Math.ceil(2 * Math.PI * r / (gap / 2));
+        for (let j = 0; j < steps; j++) {
+          const a = phase + j * 2 * Math.PI / steps;
+          const x = Math.round(t.x + r * Math.cos(a)), y = Math.round(t.y + r * Math.sin(a));
+          if (free([x, y], gap) && allowed(t, x, y)) yield [x, y];
+        }
+      }
+    }
+    const nearby = rings([72, 112, 152, 192, 232], 48), tight = rings([42, 28, 58, 90, 130], 20);
+    const out = [];
+    for (const { name, b, count, town, displayOnly } of list) {
+      const positions = new Map(displayOnly ? [] : pins.get(name));
+      for (let i = 0; i < count; i++) {
+        if (positions.has(i)) continue;
+        const at = COASTAL.has(b?.name) && t.coast && free(t.coast, 36) ? t.coast :
+          nearby.next().value || tight.next().value || saved.find(pt => free(pt, 36));
+        if (!at) break;
+        positions.set(i, at);
+        used.push(at);
+      }
+      const label = b ? b.name : name;
+      const tip = { name: positions.size < count ? label + " ×" + count : label, town, building: true };
+      for (const [i, at] of positions) out.push({ key: name + "#" + i, name, b, at, displayOnly, tip });
     }
     return out;
   }
@@ -443,20 +471,37 @@
    * data — properties.provinces государства ({towns, links}); regions — [{name, type, population, buildings}]
    * из публичных цифр, style — стиль построек государства (west, slav, east, goth, delf). Возвращает готовые к рисованию дороги и значки или null.
    */
-  function prepare(data, regions, color, style) {
+  function prepare(data, regions, color, style, allowed, built) {
     const VB = window.VPIBuildings;
     if (!VB || !data || !Array.isArray(data.towns) || !data.towns.length) return null;
     regions = Array.isArray(regions) ? regions : [];
+    // Сначала точные имена всех городов, затем прежний индекс для переименованных регионов.
+    const assigned = data.towns.map(t => regions.find(r => r.name === t.name));
+    const claimed = new Set(assigned.filter(Boolean));
+    data.towns.forEach((t, i) => {
+      if (!assigned[i] && regions[t.i] && !claimed.has(regions[t.i])) {
+        assigned[i] = regions[t.i]; claimed.add(regions[t.i]);
+      }
+    });
+    const capitalIndex = assigned.findIndex(r => r && /столиц/i.test(r.type || ""));
+    const extra = regions.filter(r => !claimed.has(r)).map(r => ({ town: r.name, buildings: r.buildings || [], displayOnly: true }));
+    const remaining = new Map(Object.entries(built || {}));
+    for (const r of regions) for (const raw of r.buildings || []) {
+      const { name, n } = parseBuilding(raw), key = VB.findBuilding(name, true)?.name || name;
+      if (remaining.has(key)) remaining.set(key, remaining.get(key) - n);
+    }
+    const unplaced = [...remaining].filter(([, n]) => n > 0).map(([name, n]) => n > 1 ? name + " ×" + n : name);
+    if (unplaced.length) extra.push({ town: "У столицы · регион не указан", buildings: unplaced, displayOnly: true });
     const items = [], links = (data.links || []).filter((l) => l.length >= 2).map(roadItem), vroads = [];
     let box = [Infinity, Infinity, -Infinity, -Infinity];
     const grow = (x, y) => { box = [Math.min(box[0], x), Math.min(box[1], y), Math.max(box[2], x), Math.max(box[3], y)]; };
     data.towns.forEach((t, ti) => {
-      const reg = regions.find((r) => r.name === t.name) || regions[t.i] || null;
+      const reg = assigned[ti], overflow = ti === Math.max(0, capitalIndex) ? extra : [];
       const pop = reg ? Number(reg.population) || 0 : 0;
       const tier = tierOf(pop), capital = reg ? /столиц/i.test(reg.type || "") : t.i === 0 && data.towns.length > 1;
       const variant = hashStr(t.name) % 3;
       items.push({ spr: VB.citySprite(tier, capital, color, variant, style), x: t.x, y: t.y, w: CITY_MAP[tier], kind: 0, min: 18 + tier * 6, ref: { town: t.name }, tier, capital,
-        tip: { name: t.name, tier: TIER_NAMES[tier], capital, pop, buildings: reg ? reg.buildings || [] : [] } });
+        tip: { name: t.name, tier: TIER_NAMES[tier], capital, pop, buildings: [...(reg?.buildings || []), ...overflow.flatMap(g => g.buildings)] } });
       grow(t.x, t.y);
       const nv = reg ? Math.min(t.villages.length, villagesFor(pop)) : Math.min(t.villages.length, 2);
       for (let v = 0; v < nv; v++) {
@@ -465,9 +510,9 @@
         grow(x, y);
         if (t.vroads[v] && t.vroads[v].length >= 2) vroads.push(roadItem(t.vroads[v]));
       }
-      for (const { b, at, tip, key } of placeBuildings(t, reg, nv)) {
+      for (const { b, name, at, tip, key, displayOnly } of placeBuildings(t, reg, nv, allowed, overflow)) {
         const spr = (b && VB.buildingSprite(b, style, color)) || VB.genericSprite(style, color);
-        items.push({ spr, x: at[0], y: at[1], w: spr.nw * B_MAP, kind: 2, tip, ref: { town: t.name, b: key }, bname: tip.name });
+        items.push({ spr, x: at[0], y: at[1], w: spr.nw * B_MAP, kind: 2, tip, ref: { town: t.name, b: key }, bname: b ? b.name : name, displayOnly });
         grow(at[0], at[1]);
       }
     });

@@ -353,6 +353,7 @@ async function googleToken(env, scope = SCOPE_READ) {
   return data.access_token;
 }
 
+const BUILT_RANGE = "'Стройки'!B1:K250";
 const RANGES = [
   "'Расчёты'!B1:B161",
   "'Регионы'!A4:R21",
@@ -365,14 +366,16 @@ const RANGES = [
   "'Армия'!J86:M105",    // склад снаряжения: J вид, K предмет, M на складе
 ];
 
-async function readSheetValues(env, sheetId) {
+async function readSheetValues(env, sheetId, includeBuilt = true) {
   const base = env.GOOGLE_SHEETS_BASE || "https://sheets.googleapis.com";
-  const qs = RANGES.map((r) => "ranges=" + encodeURIComponent(r)).join("&");
+  const ranges = includeBuilt ? [...RANGES, BUILT_RANGE] : RANGES;
+  const qs = ranges.map((r) => "ranges=" + encodeURIComponent(r)).join("&");
   const url = `${base}/v4/spreadsheets/${encodeURIComponent(sheetId)}/values:batchGet?${qs}&valueRenderOption=UNFORMATTED_VALUE&majorDimension=ROWS`;
   const res = await fetch(url, { headers: { Authorization: "Bearer " + (await googleToken(env)) } });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const msg = (data.error && data.error.message) || res.status;
+    if (includeBuilt && res.status === 400 && /Unable to parse range.*Стройки/i.test(msg)) return readSheetValues(env, sheetId, false);
     if (res.status === 403) throw new Error("нет доступа: откройте таблицу для " + saKey(env).client_email);
     if (res.status === 404) throw new Error("таблица не найдена — проверьте ссылку");
     if (res.status === 400 && /Unable to parse range/i.test(String(msg))) throw new Error("в таблице нет листов «Хроники» (Расчёты, Регионы, Ресурсы)");
@@ -424,6 +427,7 @@ function parseLedger(vr, startYear) {
     sheetName: String(cell(nameRows[0], 0) || ""),
     // население и постройки провинций публичны: по ним на карте рисуются города, деревни и постройки
     public: { population: ledger.population, regions: regions.length, army: ledger.levy.inRanks,
+      built: Object.fromEntries(Object.entries(builtRows(vr[9] || []).built).filter(([, n]) => n > 0)),
       provinces: regions.map(({ name, type, population, buildings }) => ({ name, type, population, buildings })) },
     ledger,
   };
@@ -2013,7 +2017,15 @@ async function adminSaveMarks(env, marks) {
   return { ok: true, marks: value };
 }
 
-const BUILT_RANGE = "'Стройки'!B1:K250";
+function builtRows(rows) {
+  const built = {}, rowOf = {};
+  rows.forEach((row, i) => {
+    const name = String(row[0] || "").trim(), k = row[9];
+    if (!name || name in rowOf || (typeof k !== "number" && !/^\d+$/.test(String(k ?? "").trim()))) return;
+    built[name] = Number(k) || 0; rowOf[name] = i + 1;
+  });
+  return { built, rowOf };
+}
 
 // Регионы с постройками и «Построено» по названию здания с листа «Стройки».
 async function readBuildings(env, r) {
@@ -2022,13 +2034,7 @@ async function readBuildings(env, r) {
   const [reg, bld] = data.valueRanges.map((x) => x.values || []);
   const regions = [];
   reg.forEach((row, i) => { if (String(row[0] || "").trim()) regions.push({ row: 4 + i, name: String(row[0]), type: String(row[1] || ""), buildings: String(row[17] || "") }); });
-  const built = {}, rowOf = {};
-  bld.forEach((row, i) => {
-    const name = String(row[0] || "").trim(), k = row[9];
-    if (!name || name in rowOf || (typeof k !== "number" && !/^\d+$/.test(String(k ?? "").trim()))) return;
-    built[name] = Number(k) || 0; rowOf[name] = i + 1;
-  });
-  return { regions, built, rowOf };
+  return { regions, ...builtRows(bld) };
 }
 
 async function adminReadBuildings(env, stateId) {

@@ -349,6 +349,8 @@
     let territories = [];      // [{id, color, selected, rings: [{b, r, p}], box, provLines, provBox}]
     let lastFeatures = [];
     const prepared = new WeakMap();   // GeoJSON Feature -> готовые кольца (пересчёт только при новых границах)
+    const probe = document.createElement("canvas").getContext("2d");
+    let buildLand;
 
     /* Плитки рисуются не все разом, а очередью по ~10 мс за кадр: при зуме и прокрутке карта не замирает.
      * Ближние к центру экрана плитки Leaflet запрашивает первыми, они и рисуются первыми. */
@@ -522,8 +524,47 @@
       return g;
     }
 
+    function prepareSettlements(f, regions, color, style, built) {
+      const pv = f.properties.provinces;
+      if (!window.VPISettlements || !pv?.towns?.length) return null;
+      if (!buildLand) {
+        buildLand = rasterize(data.w, data.h, ctx => {
+          const land = new Path2D();
+          for (const r of D.landRings) land.addPath(r.p);
+          ctx.fill(land, "evenodd");
+          ctx.globalCompositeOperation = "destination-out";
+          for (const r of D.lakes) ctx.fill(r.p);
+        });
+      }
+      const polys = f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates;
+      const paths = polys.map(poly => {
+        const path = new Path2D();
+        for (const ring of poly) ringPath(ring, path);
+        return path;
+      });
+      const townPaths = new Map();
+      const side = (ax, ay, bx, by, x, y) => (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+      const allowed = (t, x, y) => {
+        const cell = Math.floor(y / CELL) * buildLand.w + Math.floor(x / CELL);
+        if (!(buildLand.px[4 * cell + 3] >= 128)) return false;
+        if (!townPaths.has(t)) townPaths.set(t, paths.find(p => probe.isPointInPath(p, t.x, t.y, "evenodd")));
+        const path = townPaths.get(t);
+        if (!path || !probe.isPointInPath(path, x, y, "evenodd")) return false;
+        for (const line of pv.lines || []) for (let i = 1; i < line.length; i++) {
+          const [ax, ay] = line[i - 1], [bx, by] = line[i];
+          if (Math.max(ax, bx) < Math.min(t.x, x) || Math.min(ax, bx) > Math.max(t.x, x) ||
+              Math.max(ay, by) < Math.min(t.y, y) || Math.min(ay, by) > Math.max(t.y, y)) continue;
+          if (side(ax, ay, bx, by, t.x, t.y) * side(ax, ay, bx, by, x, y) <= 0 &&
+              side(t.x, t.y, x, y, ax, ay) * side(t.x, t.y, x, y, bx, by) <= 0) return false;
+        }
+        return true;
+      };
+      return window.VPISettlements.prepare(pv, regions, color, style, allowed, built);
+    }
+
     return {
       layer,
+      prepareSettlements,
       // features: GeoJSON Feature[] с properties.id; info(id) -> {color, selected, regions, style}.
       // regions — публичные цифры провинций [{name, type, population, buildings}] для городов и построек.
       // Если границы те же, а сменились только цвет или выбор, перерисовываются лишь плитки этих государств.
@@ -534,10 +575,10 @@
         const next = features.map((f) => {
           const g = prepareFeature(f);
           const i = info(f.properties.id) || {};
-          const color = i.color || "#FFD700", regKey = JSON.stringify([i.regions || null, i.style || ""]);
-          const o = old.get(f), pv = f.properties.provinces;
+          const color = i.color || "#FFD700", regKey = JSON.stringify([i.regions || null, i.built || null, i.style || ""]);
+          const o = old.get(f);
           const settle = o && o.regKey === regKey && o.color === color ? o.settle
-            : window.VPISettlements && pv && pv.towns ? window.VPISettlements.prepare(pv, i.regions, color, i.style) : null;
+            : prepareSettlements(f, i.regions, color, i.style, i.built);
           return { feature: f, id: f.properties.id, color, selected: !!i.selected, regKey, settle, ...g };
         }).filter((t) => t.rings.length);
         if (!sameShapes) { territories = next; repaint(null); return; }
@@ -545,7 +586,7 @@
         for (const t of next) {
           const o = old.get(t.feature);
           if (!o || o.color !== t.color || o.selected !== t.selected) changed.push(t.box);
-          else if (o.regKey !== t.regKey) changed.push(t.settle ? t.settle.box : t.box);
+          else if (o.regKey !== t.regKey) changed.push(t.box);
         }
         territories = next;
         if (changed.length) repaint(changed);

@@ -330,8 +330,8 @@
         if (!st || !pv || !Array.isArray(pv.towns) || !pv.towns.length) continue;
         const inf = (opts.info && opts.info(id)) || {};
         try {
-          const prep = window.VPISettlements.prepare(pv, inf.regions, st.color, inf.style);
-          if (prep) for (const it of prep.items) oldItems.push({ id, it });
+          const prep = opts.prepareSettlements(f, inf.regions, st.color, inf.style, inf.built);
+          if (prep) for (const it of prep.items) if (!it.displayOnly) oldItems.push({ id, it });
         } catch (err) { console.error(err); }
       }
     }
@@ -522,11 +522,15 @@
           const nv = reg ? Math.min(t.villages.length, S().villagesFor(Number(reg.population) || 0)) : Math.min(t.villages.length, 2);
           t.vroads.forEach((line, v) => { if (v < nv) addRoad(line, { id: st.id, kind: "v", town: t.name, v }); });
         });
-        const prep = S().prepare({ towns: r.towns, links: [] }, regions, st.color, inf.style);
+        const allowed = (t, x, y) => {
+          const p = provAt(x, y);
+          return p?.id === st.id && p.name === t.name && !wet(x, y);
+        };
+        const prep = S().prepare({ towns: r.towns, links: [] }, regions, st.color, inf.style, allowed, inf.built);
         if (!prep) continue;
         for (const it of prep.items) {
-          const mk = L.marker(toLL(it.x, it.y), { icon: iconFor(it), draggable: true, zIndexOffset: it.kind === 0 ? 0 : it.kind === 1 ? 100 : 200, autoPan: true })
-            .bindTooltip(escHtml(it.kind === 0 ? it.ref.town : it.kind === 1 ? `Деревня · ${it.ref.town}` : `${it.tip.name} · ${it.ref.town}`), { direction: "top", offset: [0, -10] });
+          const mk = L.marker(toLL(it.x, it.y), { icon: iconFor(it), draggable: !it.displayOnly, zIndexOffset: it.kind === 0 ? 0 : it.kind === 1 ? 100 : 200, autoPan: true })
+            .bindTooltip(escHtml(it.kind === 0 ? it.ref.town : it.kind === 1 ? `Деревня · ${it.ref.town}` : `${it.tip.name} · ${it.tip.town}`), { direction: "top", offset: [0, -10] });
           mk.on("dragend", () => dropItem(st.id, it, mk));
           mk.addTo(settleLayer);
           markers.push([mk, it]);
@@ -931,13 +935,14 @@
             for (const raw of (reg && reg.buildings) || []) {
               const { name, n } = S.parseBuilding(raw), b = VB.findBuilding(name);
               const have = counts[name] || 0;
-              for (let k = 0; k < Math.min(n, 3 - have) && !done; k++) {
+              counts[name] = have + n;
+              if ((b ? b.name : name) !== o.b) continue;
+              for (let k = 0; k < n && !done; k++) {
                 const sub = name + "#" + (have + k);
                 const m = manual[h.id] && manual[h.id].towns && manual[h.id].towns[h.name];
-                if ((b ? b.name : name) !== o.b || stays.has(key + "b:" + sub) || (m && m.b && m.b[sub])) continue;
+                if (stays.has(key + "b:" + sub) || (m && m.b && m.b[sub])) continue;
                 setPin(h.id, 2, h.name, sub, [o.x, o.y]); stays.add(key + "b:" + sub); adopted.push({ o, id: h.id, town: h.name, kind: 2, sub }); done = true;
               }
-              counts[name] = have + Math.min(n, 3 - have);
               if (done) break;
             }
           }
@@ -985,8 +990,8 @@
         }
         for (const a of adds) {
           transfers.push({ id: a.id, region: a.town, b: a.o.b, d: 1, obj: a.o });
-          // на карте её рисует уже провинция нового хозяина (одного вида — не больше трёх значков)
-          if (a.idx < 3) { setPin(a.id, 2, a.town, a.raw + "#" + a.idx, [a.o.x, a.o.y]); left.splice(left.indexOf(a.o), 1); }
+          setPin(a.id, 2, a.town, a.raw + "#" + a.idx, [a.o.x, a.o.y]);
+          left.splice(left.indexOf(a.o), 1);
         }
       }
       objects = left;
