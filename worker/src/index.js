@@ -10,6 +10,7 @@ const SNAPSHOT_MAX_AGE = 30 * 60 * 1000;   // старше — пересобр�
 const COLORS = ["#C8463A", "#3D7FCF", "#3E9E62", "#C9A646", "#9277C9", "#4FA3A0", "#B8734A", "#D46A9F", "#7E8C99", "#8FB34A", "#E08A3C", "#5B6FD6", "#A64A6E", "#3FB6C9", "#B0A060"];
 const ESTATES = ["Крестьяне", "Ремесленники", "Торговцы", "Священники", "Феодалы"];
 const RESOURCE_NAMES = ["Золото", "Железо", "Драг. камни", "Уголь", "Соль", "Благовония", "Шёлк"];
+import { battleRoster } from "./battle-roster.js";
 import { battle } from "./battles.js";
 import { handleMcp } from "./mcp.js";
 import { parseVerdict, applyEffects, modEffectText, syncRegionBuildings } from "./effects.js";
@@ -142,6 +143,11 @@ async function handlePost(body, env, ctx, request) {
     case "adminTurnUndo": await requireAdmin(env, body.token); return adminTurnUndo(env, ctx, body.stateIds);
     case "adminReadBuildings": await requireAdmin(env, body.token); return adminReadBuildings(env, body.stateId);
     case "adminWriteBuildings": await requireAdmin(env, body.token); return adminWriteBuildings(env, body.stateId, body);
+    case "adminBattleRoster": {
+      await requireAdmin(env, body.token);
+      const row = await stateRow(env, body.stateId);
+      return battleRoster(path => sheetsFetch(env, "/v4/spreadsheets/" + row.sheet_id + path));
+    }
     case "adminReadArmy": await requireAdmin(env, body.token); return adminReadArmy(env, body.stateId);
     case "adminWriteArmy": await requireAdmin(env, body.token); return adminWriteArmy(env, ctx, body.stateId, body.patch, !!body.preview);
     case "adminSaveMarks": await requireAdmin(env, body.token); return adminSaveMarks(env, body.marks);

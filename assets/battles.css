@@ -46,3 +46,28 @@ output{color:#ffe7bf;bottom:14px;left:50%;transform:translateX(-50%);max-width:9
 #armyForm .muted{font-size:14px}
 #newArmy[hidden],#armyForm[hidden]{display:none}
 .importRow{margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:5px}.importRow small{display:block}.importRow .row button{margin:0;justify-content:center}.importRow :disabled{opacity:.55;cursor:default}
+.picker{margin:auto;padding:0;width:min(740px,94vw);max-height:88dvh;border:1px solid #b19561;border-radius:12px;background:#172622;color:#f6ecd8;font:16px/1.35 Arial,sans-serif;box-shadow:0 15px 70px #0009;overscroll-behavior:contain;scrollbar-width:thin}
+.picker::backdrop{background:#050e10ab}
+.picker header{position:sticky;top:0;z-index:1}
+.picker>section{padding:0 20px 18px}
+.picker h3{margin:15px 0 9px}
+.picker.compact{max-width:420px;overflow-wrap:anywhere}
+.picker.compact .row{margin-top:20px}
+.glyphGrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px;margin:0 0 16px}
+.glyphGrid button{padding:8px 3px;display:flex;flex-direction:column;align-items:center;gap:6px;line-height:1.2;font-size:13px;overflow-wrap:anywhere}
+.glyphGrid button[aria-pressed=true]{border-color:#ffe09b;background:#4d4631}
+.glyphGrid span,.iconChoice i,#units i{display:grid;place-items:center;color:#fff5da;border:1px solid #f7dc95aa;border-radius:5px;flex-shrink:0}
+.glyphGrid span{width:46px;height:46px}
+.glyphGrid svg,.iconChoice svg,#units svg,.rowIcon svg{width:79%;height:79%;filter:drop-shadow(0 1px 1px #0009)}
+.iconChoice{display:flex;align-items:center;gap:10px;width:100%;text-align:left}
+.iconChoice i{width:38px;height:38px}.iconChoice small{display:block}.iconChoice b{margin-left:auto;font-size:24px}
+#units i{width:24px;height:24px}
+#armyForm .armyRow{grid-template-columns:34px minmax(0,1fr) 64px 27px}
+#armyForm .armyRow .rowIcon{display:grid;place-items:center;padding:2px;color:#ffe2a5}
+#armyForm .rowIcon svg{width:24px;height:24px}
+#imported h3{margin-top:14px}
+.roomCard{display:flex;flex-direction:column;gap:4px;min-width:0}
+.roomCard [data-room]{flex:1;width:100%}
+.roomCard .deleteRoom{padding:7px 12px;align-self:flex-end;background:transparent;font:14px Arial}
+@media(max-width:650px){.glyphGrid{grid-template-columns:repeat(3,minmax(0,1fr))}.picker>section{padding:0 12px 14px}.picker h2{font-size:17px}.picker header{padding:8px 12px}}
+#sources button{padding:6px 8px;min-height:32px;font-size:14px;color:var(--gold)}#sources button:disabled{opacity:.6;cursor:default}#imported{position:relative}

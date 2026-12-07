@@ -1,4 +1,5 @@
-import {terrain} from './battle-terrain.js?v=20261207-5';
+import {icons,fauna,glyph,symbol} from './battle-icons.js?v=20261207-6';
+import {terrain} from './battle-terrain.js?v=20261207-6';
 const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uuid=()=>crypto.randomUUID(),copy=structuredClone;
 const phases={draft:'Подготовка',open:'Приём приказов',locked:'Решение ведущего',finished:'Завершено'};
@@ -13,7 +14,7 @@ export function openBattles({rpc,session,states,army,api,refresh}){
  host.style.cssText='width:100vw;height:100dvh;max-width:none;max-height:none;padding:0;border:0;background:#101a19;color:#efe7ce;margin:0;overflow:hidden';
  const root=host.attachShadow?document.createElement('div'):null;
  host.append(root);const dom=root.attachShadow({mode:'open'});
- dom.innerHTML='<link rel="stylesheet" href="./assets/battles.css?v=20261207-5"><main></main><output hidden></output>';
+ dom.innerHTML='<link rel="stylesheet" href="./assets/battles.css?v=20261207-6"><main></main><output hidden></output>';
  document.body.append(host);host.showModal();
  const $=id=>dom.getElementById(id),main=dom.querySelector('main'),notice=dom.querySelector('output');
  let r=null,board=null,maps=null,cleanup=()=>{},timer,alive=true,gen=0,dirty=false,busy=false,roomUI=null;
@@ -21,7 +22,7 @@ export function openBattles({rpc,session,states,army,api,refresh}){
  function message(s){notice.textContent=s;notice.hidden=false;clearTimeout(timer);timer=setTimeout(()=>notice.hidden=true,4500)}
  function fail(e){if(!alive)return;if(e.res?.denied||e.res?.auth){destroy();refresh();return}message(e.message)}
  function on(id,fn,event='onclick'){if($(id))$(id)[event]=async e=>{try{await fn(e)}catch(err){fail(err)}}}
- function reset(){gen++;cleanup();cleanup=()=>{};roomUI=null;dirty=false;main.innerHTML='';notice.hidden=true}
+ function reset(){for(const d of dom.querySelectorAll('dialog.picker'))d.remove();gen++;cleanup();cleanup=()=>{};roomUI=null;dirty=false;main.innerHTML='';notice.hidden=true}
  function destroy(){if(!alive)return;alive=false;reset();clearTimeout(timer);host.close();host.remove()}
  function leave(){return !dirty||confirm('Закрыть без сохранения изменений?')}
  host.oncancel=e=>{e.preventDefault();if(leave())destroy()};
@@ -29,13 +30,45 @@ export function openBattles({rpc,session,states,army,api,refresh}){
   main.innerHTML='<header>'+button('back','‹ '+(r?'Все бои':'К миру'))+'<h2>'+safe(title)+'</h2>'+extra+button('close','×','close')+'</header>';
   on('back',()=>{if(leave())return r?home():destroy()});on('close',()=>{if(leave())destroy()})
  }
+ function popup(title,html,compact=false){
+  const d=document.createElement('dialog');
+  d.className='picker'+(compact?' compact':'');
+  d.setAttribute('aria-label',title);
+  d.innerHTML='<header><h2>'+safe(title)+'</h2><button aria-label="Закрыть" type="button">×</button></header><section>'+html+'</section>';
+  dom.append(d);
+  d.querySelector('header button').onclick=()=>d.close();
+  d.onclose=()=>d.remove();
+  d.showModal();
+  return d
+ }
+ function chooseSymbol(selected,color,accept,beasts=false){
+  const entries=beasts?fauna:icons;
+  const html=[...new Set(entries.map(i=>i.group))].map(group=>
+    '<h3>'+group+'</h3><div class="glyphGrid">'+entries.filter(i=>i.group===group).map(i=>
+      '<button type="button" data-symbol="'+i.id+'" aria-pressed="'+(selected===i.id)+'"><span style="background:'+col(color)+'">'+glyph(i)+'</span>'+i.title+'</button>').join('')+'</div>').join('');
+  const d=popup(beasts?'Бестиарий · Мегафауна':'Символ отряда',html+
+    (beasts?'<p class="muted">Выберите существо для добавления.</p>':button('autoSymbol','По названию и типу')));
+  for(const b of d.querySelectorAll('[data-symbol]'))b.onclick=()=>{d.close();d.remove();accept(entries.find(i=>i.id===b.dataset.symbol))};
+  if(!beasts)$('autoSymbol').onclick=()=>{d.close();accept(null)}
+ }
+ function removeRoom(room){
+  const d=popup('Удалить завершённый бой?', '<h3>'+safe(room.title)+'</h3><p>Все приказы, расстановки и история этого боя будут удалены безвозвратно. Статистики стран не изменятся.</p><div class="row">'+button('cancelDelete','Отмена')+button('confirmDelete','Удалить бой','danger')+'</div><p role="alert"></p>',true);
+  const cancel=d.querySelector('#cancelDelete'),ok=d.querySelector('#confirmDelete');
+  cancel.focus();cancel.onclick=()=>d.close();
+  ok.onclick=async()=>{
+   ok.disabled=true;
+   try{await rpc('deleteFinished',{id:room.id,rev:room.rev});d.close();if(alive){refresh();await home();message('Бой удалён')}}
+   catch(e){ok.disabled=false;d.querySelector('[role=alert]').textContent=e.message}
+  }
+ }
  async function home(){
   reset();r=null;const n=gen;header('Сражения',admin?button('new','+ Создать бой','gold'):'');
   on('new',catalog);
   const {rooms}=await rpc('list');if(n!==gen)return;
   if(!rooms.length&&!admin){destroy();refresh();return}
   main.insertAdjacentHTML('beforeend','<section class="list"><h1>Военные действия</h1><p>Карта мира · Хроника государств</p><div class="rooms">'+
-   (rooms.map(x=>'<button data-room="'+x.id+'"><small>'+phases[x.phase]+'</small><strong>'+safe(x.title)+'</strong><span>'+(x.round?'Раунд '+x.round:'Расстановка')+'　→</span></button>').join('')||'<p>Здесь появятся созданные вами сражения.</p>')+'</div></section>');
+   (rooms.map(x=>'<div class="roomCard"><button data-room="'+x.id+'"><small>'+phases[x.phase]+'</small><strong>'+safe(x.title)+'</strong><span>'+(x.round?'Раунд '+x.round:'Расстановка')+'　→</span></button>'+(admin&&x.phase==='finished'?'<button type="button" class="danger deleteRoom" data-delete="'+x.id+'">Удалить бой</button>':'')+'</div>').join('')||'<p>Здесь появятся созданные вами сражения.</p>')+'</div></section>');
+  for(const el of dom.querySelectorAll('[data-delete]'))el.onclick=()=>removeRoom(rooms.find(x=>x.id===el.dataset.delete));
   for(const el of dom.querySelectorAll('[data-room]'))el.onclick=()=>enter(el.dataset.room).catch(fail)
  }
  async function catalog(){
@@ -136,7 +169,10 @@ export function openBattles({rpc,session,states,army,api,refresh}){
     if(!pic){pic=new Image();thumbs.set(u.portrait,pic);pic.onload=draw;pic.src=u.portrait}
     if(pic.naturalWidth){ctx.save();ctx.clip();ctx.drawImage(pic,-1,-1,2,2);ctx.restore()}
    }else{
-    ctx.textAlign='center';ctx.fillStyle='white';ctx.font='bold 1.13px Georgia';ctx.fillText(lord?'♛':u.kind==='beast'?'◆':u.name[0].toUpperCase(),0,.25)
+    const mark=symbol(u);
+    ctx.save();ctx.translate(-.76,-.88);ctx.scale(.0475,.0475);
+    ctx.strokeStyle='#152123ad';ctx.lineWidth=1.45;ctx.lineJoin='round';ctx.stroke(mark.shape);
+    ctx.fillStyle='#fff6d9';ctx.fill(mark.shape,'evenodd');ctx.restore()
    }
    const label=u.kind==='unit'?String(u.count):u.name.slice(0,22);
    ctx.font='bold .8px Arial';ctx.textAlign='center';const w=ctx.measureText(label).width+.45;
@@ -174,7 +210,16 @@ export function openBattles({rpc,session,states,army,api,refresh}){
    active=u?.id||'';const panel=$('details');panel.innerHTML='';if(!u)return;
    panel.innerHTML='<h3>'+safe(u.name)+'</h3><small>'+safe(name(u.owner))+' · '+u.count+'</small>'+
     (u.armyId?'<p>'+safe(u.armyName)+'</p>'+(canMove(u)?button('selectArmy','Выделить армию'):''):'')+
-    (edit?'<label>Название<input maxlength="90" id="unitName" value="'+safe(u.name)+'"></label><label>Принадлежность<select id="owner">'+ownerOptions(u.owner)+'</select></label><div class="row"><label>Численность<input type="number" id="count" min="1" max="10000000" value="'+u.count+'"></label><label>Цвет<input type="color" id="color" value="'+u.color+'"></label></div><label>Портрет<input id="portrait" type="file" accept="image/png,image/jpeg,image/webp"></label><div class="row">'+button('apply','Применить','gold')+button('delete','Убрать')+'</div>'+ (u.portrait?button('removePortrait','Убрать портрет'):'')+(u.count>1?button('split','Разделить отряд'):''):orders&&u.owner===me?button('cancelMove','Отменить перемещение'):'');
+    (edit?'<button id="unitIcon" class="iconChoice" type="button"></button><label>Название<input maxlength="90" id="unitName" value="'+safe(u.name)+'"></label><label>Принадлежность<select id="owner">'+ownerOptions(u.owner)+'</select></label><div class="row"><label>Численность<input type="number" id="count" min="1" max="10000000" value="'+u.count+'"></label><label>Цвет<input type="color" id="color" value="'+u.color+'"></label></div><label>Портрет<input id="portrait" type="file" accept="image/png,image/jpeg,image/webp"></label><div class="row">'+button('apply','Применить','gold')+button('delete','Убрать')+'</div>'+ (u.portrait?button('removePortrait','Убрать портрет'):'')+(u.count>1?button('split','Разделить отряд'):''):orders&&u.owner===me?button('cancelMove','Отменить перемещение'):'');
+   function iconLabel(){
+    const i=symbol(u);
+    $('unitIcon').innerHTML='<i style="background:'+col(u.color)+'">'+glyph(i)+'</i><span><small>Символ'+(u.portrait?' под портретом':'')+'</small>'+i.title+'</span><b>›</b>'
+   }
+   if(edit)iconLabel();
+   on('unitIcon',()=>chooseSymbol(symbol(u).id,u.color,i=>{
+    snapshot();if(i)u.icon=i.id;else delete u.icon;
+    iconLabel();roster();draw();if(u.portrait)message('Чтобы увидеть символ, уберите портрет')
+   }));
    on('selectArmy',()=>{
     selected=new Set(board.units.filter(v=>v.armyId===u.armyId&&canMove(v)).map(v=>v.id));
     message('Выбрано фишек · '+selected.size);draw()
@@ -278,17 +323,18 @@ export function openBattles({rpc,session,states,army,api,refresh}){
    busy=true;
    try{await rpc(op,{id,rev:r.rev,...args});if(!current())return;dirty=false;refresh();if(op==='finish')await home();else await enter(id)}finally{busy=false}
   }
-  function addUnit(kind,owner,title,count,source){
+  function addUnit(kind,owner,title,count,source,extra={}){
+   if(board.units.length>=600)return message('На поле помещается до 600 фишек');
    const p=mid(),i=board.units.length%16;
    const u={...p,x:clamp(p.x+(i%4-1.5)*3.8,2,142),y:clamp(p.y+(Math.floor(i/4)-1.5)*4,2,88),id:uuid(),owner,kind,count,name:title,color:owner?col(country(owner)?.color):'#8b5130'};
-   if(source)u.source=source;
+   Object.assign(u,extra);if(source)u.source=source;
    snapshot();board.units.push(u);selected=new Set([u.id]);roster();draw();showUnit(u)
   }
   let syncAmounts;
   function roster(){
    syncAmounts?.();
    if(!$('units'))return;
-   $('units').innerHTML=board.units.map((u,i)=>'<button id="unit'+i+'"><i style="background:'+col(u.color)+'"></i>'+(u.armyName?safe(u.armyName)+' · ':'')+safe(u.name)+' <b>'+u.count+'</b></button>').join('');
+   $('units').innerHTML=board.units.map((u,i)=>'<button id="unit'+i+'"><i style="background:'+col(u.color)+'">'+glyph(symbol(u))+'</i>'+(u.armyName?safe(u.armyName)+' · ':'')+safe(u.name)+' <b>'+u.count+'</b></button>').join('');
    board.units.forEach((u,i)=>on('unit'+i,()=>{const p=displayed(u);scale=Math.max(scale,20);ox=area.clientWidth/2-p.x*scale;oy=area.clientHeight/2-p.y*scale;selected=new Set([u.id]);draw();showUnit(u)}))
   }
   function members(){
@@ -298,7 +344,7 @@ export function openBattles({rpc,session,states,army,api,refresh}){
    }).join('');
    function changed(){
     const members=states.flatMap((s,i)=>$('member'+i).checked?[{id:s.id,team:$('team'+i).value.trim()}]:[]);
-    if(draft){board.members=members;dirty=true;$('force').innerHTML=ownerOptions($('force').value);$('imported').replaceChildren()}
+    if(draft){board.members=members;dirty=true;$('force').innerHTML=ownerOptions($('force').value);$('imported').replaceChildren();$('sources').replaceChildren()}
     return members
    }
    if(draft)$('countries').oninput=()=>{
@@ -341,7 +387,7 @@ export function openBattles({rpc,session,states,army,api,refresh}){
     '<label class="swatch">Цвет<input type="color" id="armyColor"></label></div>'+
     '<small>Новой стране сначала дайте доступ в разделе «Участники и стороны».</small>'+
     '<label>Командир<input id="armyLord" maxlength="90" placeholder="Необязательно"></label>'+
-    '<div id="armyRows"></div>'+button('anotherRow','+ Ещё отряд')+
+    '<div id="armyRows"></div>'+button('anotherRow','+ Ещё отряд')+button('armyFauna','+ Мегафауна')+
     '<p id="armyTotal"></p>'+button('placeArmy','Указать место на карте')+
     '<p class="muted">'+(draft?'После расстановки сохраните бой.':locked?'Армия появится у игроков при публикации раунда.':'После добавления все участники сразу увидят армию. Приказы сохранятся.')+'</p>'+
     '<div class="row">'+button('discardArmy','Отмена')+button('putArmy',edit?'Разместить':'Ввести в бой','gold')+'</div>';
@@ -364,10 +410,28 @@ export function openBattles({rpc,session,states,army,api,refresh}){
      '<input aria-label="Численность отряда" type="number" value="25" min="1" max="10000000">'+
      '<button type="button" aria-label="Удалить отряд">×</button>';
     el.querySelector('button').onclick=()=>{el.remove();count()};
+    const pick=document.createElement('button'),label=el.querySelector('input');
+    pick.type='button';pick.className='rowIcon';pick.setAttribute('aria-label','Символ отряда');
+    const update=()=>{
+     const i=symbol({name:label.value,icon:el.dataset.icon});
+     pick.innerHTML=glyph(i);pick.title=i.title
+    };
+    pick.onclick=()=>chooseSymbol(el.dataset.icon,$('armyColor').value,i=>{
+     el.dataset.icon=i?.id||'';update()
+    });
+    label.oninput=update;el.prepend(pick);update();
     rows.append(el);count();return el
    }
    rows.oninput=count;row();
-   on('anotherRow',()=>row()?.firstElementChild.focus());
+   on('anotherRow',()=>row()?.querySelector('input').focus());
+   on('armyFauna',()=>chooseSymbol(null,$('armyColor').value,i=>{
+    const first=rows.firstElementChild;
+    const el=rows.children.length===1&&!first.dataset.kind&&!first.dataset.icon&&!first.querySelector('input').value&&first.querySelector('input[type=number]').value==='25'?first:row();
+    if(!el)return;
+    el.dataset.icon=i.id;el.dataset.kind='beast';
+    const label=el.querySelector('input');label.value=i.title;label.oninput();
+    const amount=el.querySelector('input[type=number]');amount.value=1;amount.readOnly=true;count()
+   },true));
    on('discardArmy',close);
    on('placeArmy',()=>{
     placing=!placing;cv.style.cursor=placing?'crosshair':'';
@@ -385,7 +449,7 @@ export function openBattles({rpc,session,states,army,api,refresh}){
     for(const [i,el] of [...rows.children].entries()){
      const [label,amount]=el.querySelectorAll('input');
      if(!amount.value||!amount.checkValidity()){amount.focus();return message('Проверьте численность отряда')}
-     units.push({...group,id:uuid(),name:label.value.trim()||armyName+' '+(i+1),kind:'unit',count:Number(amount.value)})
+     units.push({...group,id:uuid(),name:label.value.trim()||armyName+' '+(i+1),kind:el.dataset.kind||'unit',icon:el.dataset.icon||undefined,count:Number(amount.value)})
     }
     if(!units.length)return message('Добавьте отряд или командира');
     if(board.units.length+units.length>600)return message('На поле помещается до 600 фишек');
@@ -424,7 +488,7 @@ export function openBattles({rpc,session,states,army,api,refresh}){
     (admin&&r.phase!=='finished'?button('newArmy','+ Армия')+'<div id="armyForm" hidden></div>':'')+
     (admin&&r.phase!=='finished'?'<details '+(draft?'open':'')+'><summary>Участники и стороны</summary><div id="countries"></div>'+(draft?'':button('grant','Применить доступ'))+'</details>':'')+
     (admin&&!draft&&r.phase!=='finished'?'<details open><summary>Приказы сторон</summary><div id="requests"></div></details>':'')+
-    (edit?'<details open><summary>Расстановка</summary><select aria-label="Страна" id="force">'+ownerOptions(board.members[0]?.id)+'</select>'+button('army','Загрузить армию')+'<div id="imported"></div><div class="tools">'+button('unit','+ Отряд')+button('lord','+ Командир')+button('beast','+ Существо')+'</div></details><details><summary>Местность и разметка</summary><select id="tool">'+Object.entries({pick:'Перемещение',tree:'Лес',rock:'Скалы',water:'Вода',mud:'Болото',grass:'Трава',acid:'Кислота',label:'Подпись',arrow:'Стрелка',erase:'Стереть правку'}).map(([k,v])=>option(k,v)).join('')+'</select></details>':'')+
+    (edit?'<details open><summary>Расстановка</summary><select aria-label="Страна" id="force">'+ownerOptions(board.members[0]?.id)+'</select>'+button('army','Загрузить армию')+'<div id="sources" class="tools"></div><div id="imported"></div><div class="tools">'+button('unit','+ Отряд')+button('lord','+ Командир')+button('beast','+ Существо')+button('bestiary','Бестиарий · Мегафауна')+'</div></details><details><summary>Местность и разметка</summary><select id="tool">'+Object.entries({pick:'Перемещение',tree:'Лес',rock:'Скалы',water:'Вода',mud:'Болото',grass:'Трава',acid:'Кислота',label:'Подпись',arrow:'Стрелка',erase:'Стереть правку'}).map(([k,v])=>option(k,v)).join('')+'</select></details>':'')+
     '<details><summary>Отряды на поле</summary><div id="units"></div></details>'+
     (admin&&r.phase!=='finished'?'<details><summary>История и завершение</summary>'+button('history','Снимки раундов')+'<div id="snapshots"></div>'+button('finish','Завершить бой','danger')+'</details>':'');
    if($('countries'))members();roster();requests();
@@ -466,14 +530,19 @@ export function openBattles({rpc,session,states,army,api,refresh}){
     const n=kind==='unit'?Number(prompt('Численность','25')):1;
     if(Number.isInteger(n)&&n>0&&n<=1e7)addUnit(kind,$('force').value,label.slice(0,90),n)
    });
-   on('force',()=>{syncAmounts=null;$('imported').replaceChildren()},'onchange');
+   on('bestiary',()=>{
+    const owner=$('force').value;
+    chooseSymbol(null,owner?country(owner)?.color:'#8b5130',i=>addUnit('beast',owner,i.title,1,null,{icon:i.id}),true)
+   });
+   on('force',()=>{syncAmounts=null;$('sources').replaceChildren();$('imported').replaceChildren()},'onchange');
    on('army',async()=>{
     const owner=$('force').value;if(!owner)return message('Сначала выберите страну');
-    syncAmounts=null;$('imported').textContent='Читаю статистику…';
+    syncAmounts=null;$('sources').replaceChildren();$('imported').textContent='Читаю статистику…';
     let a;try{a=await army(owner)}catch(e){if(current())$('imported').replaceChildren();throw e}
     if(!current()||owner!==$('force').value)return;
-    const list=a.army.troops.filter(u=>u.count>0);
-    const available=u=>u.count-board.units.filter(x=>x.source===owner+':'+u.row).reduce((n,x)=>n+x.count,0);
+    const list=a.army.troops.filter(u=>u.count>0);$('sources').replaceChildren();
+    const sourceKey=u=>owner+':'+(u.sheet==='Некромантия'?'necro:':'')+u.row;
+    const available=u=>u.count-board.units.filter(x=>x.source===sourceKey(u)).reduce((n,x)=>n+x.count,0);
     const refreshAmounts=()=>list.forEach((u,i)=>{
      const free=Math.max(0,available(u)),input=$('amount'+i);
      if(!input)return;
@@ -481,15 +550,28 @@ export function openBattles({rpc,session,states,army,api,refresh}){
      input.disabled=$('troop'+i).disabled=!free;
      $('remain'+i).textContent='Доступно '+free+' из '+u.count
     });
-    $('imported').innerHTML=list.map((u,i)=>'<div class="importRow"><strong>'+safe(u.name||u.type)+'</strong><small>'+safe(u.region)+' · '+safe(u.state)+'</small><small id="remain'+i+'"></small><div class="row"><input id="amount'+i+'" aria-label="Взять из отряда" type="number" min="1">'+button('troop'+i,'Добавить')+'</div></div>').join('')||'<p>Войск нет</p>';
+    $('imported').innerHTML=list.map((u,i)=>(!i||(u.sheet||'Армия')!==(list[i-1].sheet||'Армия')?'<h3>'+safe(u.sheet||'Армия')+'</h3>':'')+'<div class="importRow"><strong>'+safe(u.name||u.type)+(u.type&&u.type!==u.name?'<small>'+safe(u.type)+'</small>':'')+'</strong><small>'+safe(u.region)+' · '+safe(u.state)+'</small><small id="remain'+i+'"></small><div class="row"><input id="amount'+i+'" aria-label="Взять из отряда" type="number" min="1">'+button('troop'+i,'Добавить')+'</div></div>').join('')||'<p>Войск нет</p>';
+    const sheets=a.sheets||[...new Set(list.map(u=>u.sheet||'Армия'))];
+    if(sheets.includes('Некромантия')){
+     for(const sheet of sheets){
+      const entries=list.filter(u=>(u.sheet||'Армия')===sheet);
+      const b=document.createElement('button');
+      b.textContent=sheet+' · '+entries.length;b.disabled=!entries.length;
+      b.onclick=()=>{
+       const first=$('amount'+list.indexOf(entries[0])).closest('.importRow').previousElementSibling;
+       first.scrollIntoView({block:'nearest'});$('imported').scrollTop=first.offsetTop-$('imported').offsetTop
+      };
+      $('sources').append(b)
+     }
+    }
     syncAmounts=refreshAmounts;refreshAmounts();
     list.forEach((u,i)=>on('troop'+i,()=>{
-     const key=owner+':'+u.row;
+     const key=sourceKey(u);
      const free=u.count-board.units.filter(x=>x.source===key).reduce((n,x)=>n+x.count,0);
      if(free<=0)return message('Весь отряд уже на поле');
      const count=Number($('amount'+i).value);
      if(!Number.isInteger(count)||count<=0||count>free)return message('Укажите численность от 1 до '+free);
-     addUnit('unit',owner,(u.name||u.type||'Отряд').slice(0,90),count,key);
+     addUnit('unit',owner,(u.name||u.type||'Отряд').slice(0,90),count,key,{type:u.type||'',category:u.category||''});
      refreshAmounts()
     }))
    })

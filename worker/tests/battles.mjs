@@ -48,11 +48,18 @@ await denied('a','read');assert.equal((await act('b','read')).board.units[0].x,5
 await act('admin','finish',{rev:6});
 assert.equal((await list('b')).length,0);await denied('b','read');
 console.log('OK: 40 maps, draft isolation, permissions, revisions, private orders, lock, verdict, revocation, restore, archive');
+await denied('a','deleteFinished',{rev:7});
+await denied('admin','deleteFinished',{rev:6});
+await act('admin','deleteFinished',{rev:7});
+for(const table of ['battles','battle_members','battle_orders','battle_history'])
+ assert.equal(env.sql.prepare('SELECT COUNT(*) n FROM '+table+' WHERE id=?').get(id).n,0);
+await denied('admin','read');
 // Reinforcements must not reopen, replace or advance the round.
 id=(await call('admin','create',{board})).id;
 await act('admin','start',{rev:1,board});
 await act('a','order',order);
-const unit={...board.units[0],id:'extra',armyName:'Дружина',armyId:'army1'};
+await denied('admin','deleteFinished',{rev:2});
+const unit={...board.units[0],icon:'skeleton',id:'extra',armyName:'Дружина',armyId:'army1'};
 const extra={rev:2,units:[unit]};
 await denied('b','reinforce',extra);
 await denied('admin','reinforce',{rev:2,units:[{...unit,owner:'c'}]});
@@ -68,3 +75,14 @@ await denied('b','order',{...move,version:0});await act('a','order',move);
 await act('admin','lock',{rev:3});
 await denied('admin','reinforce',{rev:4,units:[{...unit,id:'other',armyId:'other'}]});
 console.log('OK: reinforcement permissions, round and submitted orders preserved');
+import {battleRoster} from '../src/battle-roster.js';
+for (const titles of [['Армия'],['Некромантия'],['Армия','Некромантия']]){
+ const {army}=await battleRoster(async path=>{
+  if(path.startsWith('?'))return {sheets:titles.map(title=>({properties:{title}}))};
+  const ranges=new URLSearchParams(path.split('?')[1]).getAll('ranges');
+  assert.deepEqual(ranges,titles.map(t=>t==='Армия'?"'Армия'!C15:O64":"'Некромантия'!B16:K45"));
+  return {valueRanges:titles.map(title=>({values:title==='Армия'?[[],['Отряд','Пехота','Регион','Сбор',15]]:[['Стража','Могильный страж',100,'Регион','В гарнизоне'],['','',0],['Скриптор','Скриптор',1]]}))}
+ });
+ assert.deepEqual(army.troops.map(u=>[u.sheet,u.row,u.count]),titles.flatMap(t=>t==='Армия'?[[t,16,15]]:[[t,16,100],[t,18,1]]))
+}
+console.log('OK: archive removal, army and necromancy imports');

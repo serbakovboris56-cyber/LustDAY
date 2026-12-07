@@ -21,7 +21,8 @@ $('open').onclick=()=>openBattles({session,rpc,states,api:'/api',refresh,
  army:async id=>({army:{troops:[
   {row:15,count:125,name:states.find(s=>s.id===id)?.name+' · Стража',state:'Учения',region:'Каменистый брод'},
   {row:16,count:80,name:'Дружина',state:'Учения',region:'Лесная поляна'},
-  {row:17,count:50,name:'Резерв',state:'Учения',region:'Верховья'}
+  {row:17,count:50,name:'Резерв',state:'Учения',region:'Верховья'},
+  {row:16,count:40,name:'Ушебти',type:'Ушебти',sheet:'Некромантия',state:'Учения',region:'Верховья'}
  ]}})});
 $('form').onsubmit=async e=>{
  e.preventDefault();

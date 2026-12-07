@@ -50,6 +50,16 @@ try:
   shot(a,'room');get(a,'#member0').check();get(a,'#member1').check()
   get(a,'#force').select_option('a');click(a,'army');click(a,'troop0')
   assert get(a,'#troop0').is_disabled()
+  assert get(a,'#amount1').input_value()=='40'
+  assert 'Некромантия' in get(a,'#imported').inner_text()
+  get(a,'#sources').get_by_text('Некромантия · 1').click()
+  click(a,'troop1');assert 'Ушебти' in get(a,'#unitIcon').inner_text()
+  click(a,'unitIcon');assert get(a,'[data-symbol]').count()==27
+  shot(a,'icons');get(a,'[data-symbol=vampire]').click()
+  assert 'Вампиры' in get(a,'#unitIcon').inner_text()
+  click(a,'bestiary');assert get(a,'[data-symbol]').count()==9
+  shot(a,'fauna');get(a,'[data-symbol=basilisk]').click()
+  assert get(a,'#unitName').input_value()=='Василиск'
   get(a,'#force').select_option('b');click(a,'army')
   get(a,'#amount0').fill('100');click(a,'troop0')
   assert get(a,'#amount0').input_value()=='120'
@@ -60,6 +70,9 @@ try:
    get(a,'#armyLord').fill('Граф')
    get(a,'.armyRow input').first.fill('Стража')
    click(a,'anotherRow')
+   get(a,'.rowIcon').last.click()
+   get(a,'[data-symbol=archers]').click()
+   assert get(a,'.rowIcon').last.get_attribute('title')=='Лучники'
    get(a,'.armyRow input[type=number]').last.fill('44')
    click(a,'placeArmy');get(a,'#map').click(position={'x':260,'y':320})
    shot(a,'army')
@@ -68,6 +81,9 @@ try:
   add_army('','Свободная армия')
   click(a,'keep');get(a,'#member0:checked').wait_for()
   assert 'Свободная армия' in get(a,'#units').text_content()
+  assert 'Василиск' in get(a,'#units').text_content()
+  get(a,'#units').locator('..').locator('summary').click()
+  click(a,'unit1');assert 'Вампиры' in get(a,'#unitIcon').inner_text()
   c=session('c');assert not c.locator('[data-invite-entry]').count()
   click(a,'start');get(a,'#lock').wait_for()
   p=session('a');q=session('b');openroom(p);openroom(q)
@@ -101,6 +117,9 @@ try:
   q.set_viewport_size({'width':390,'height':844});shot(q,'mobile')
   get(a,'summary').last.click();click(a,'finish');get(a,'[data-room]').first.wait_for()
   q.wait_for_selector('dialog[open]',state='detached',timeout=11000)
+  get(a,'.deleteRoom').click();click(a,'cancelDelete');get(a,'[data-room]').first.wait_for()
+  get(a,'.deleteRoom').click();click(a,'confirmDelete')
+  get(a,'[data-room]').first.wait_for(state='detached')
   assert not errors,errors
   print('OK: admin + two countries + outsider, import, draft reload, orders, publication, revoke, finish')
   browser.close()

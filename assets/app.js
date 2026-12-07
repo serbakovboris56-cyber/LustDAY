@@ -540,12 +540,12 @@
     manage.textContent="Управление сражениями";
     entry.onclick=manage.onclick=async()=>{
       try {
-        const {openBattles}=await import("./battles.js?v=20261207-5");
+        const {openBattles}=await import("./battles.js?v=20261207-6");
         if(!valid())return;
         if($("#adminDialog").open)$("#adminDialog").close();
         battleUI?.destroy();
         battleUI=openBattles({rpc,session:ses,states:[...state.byId.values()],api:API,
-          army:stateId=>post({action:"adminReadArmy",stateId,token}),refresh:poll});
+          army:stateId=>post({action:"adminBattleRoster",stateId,token}),refresh:poll});
       }catch(e){if(valid())alert(e.message)}
     };
     async function poll(){
