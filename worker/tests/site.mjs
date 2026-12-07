@@ -25,7 +25,7 @@ const server=createServer(async(req,res)=>{
    let s='';req.setEncoding('utf8');for await(const c of req)s+=c;
    const q=JSON.parse(s);
    if(q.action==='private')return send({ok:true,states:[]});
-   if(q.action==='adminReadArmy')return send({ok:true,army:{troops:[{row:15,count:220,name:'Скелеты',state:'В походе',region:'Каменистый брод'}]}});
+   if(q.action==='adminBattleRoster')return send({ok:true,army:{troops:[{row:15,count:220,name:'Скелеты',state:'В походе',region:'Каменистый брод',sheet:'Армия'},{row:15,count:40,name:'Ушебти',type:'Ушебти',sheet:'Некромантия',region:'Север',state:'В гарнизоне'}]}});
    const reply=await worker.fetch(new Request(u,{method:'POST',body:s}),env,{});
    res.statusCode=reply.status;return send(await reply.json())
   }

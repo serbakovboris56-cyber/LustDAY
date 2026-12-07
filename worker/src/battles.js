@@ -25,7 +25,7 @@ function validate(board){
  check(unique(board.members,80)&&board.members.every(m=>m&&ident(m.id)&&text(m.team,64)));
  check(unique(board.units,600)&&board.units.every(u=>xy(u)&&ident(u.id)&&(u.owner===''||ident(u.owner))&&
   (u.armyId===undefined&&u.armyName===undefined||ident(u.armyId)&&text(u.armyName,64)&&u.armyName.trim())&&
-  color(u.color)&&text(u.name,90)&&['unit','lord','beast'].includes(u.kind)&&Number.isInteger(u.count)&&u.count>0&&u.count<=1e7&&
+  (u.icon===undefined||ident(u.icon))&&color(u.color)&&text(u.name,90)&&['unit','lord','beast'].includes(u.kind)&&Number.isInteger(u.count)&&u.count>0&&u.count<=1e7&&
   (!u.portrait||text(u.portrait,90000)&&/^data:image\/(jpeg|webp|png);base64,[a-zA-Z0-9+/]+=*$/.test(u.portrait))));
  check(Array.isArray(board.marks)&&board.marks.length<=3000&&board.marks.every(m=>xy(m)&&['water','tree','mud','rock','grass','acid','label','arrow'].includes(m.kind)&&
   (m.kind!=='label'||text(m.text,80))&&(m.kind!=='arrow'||xy(m.to))));
@@ -92,6 +92,17 @@ export async function battle(env,t,b){
   check(result.meta.changes===1,stale);return {ok:true,version:b.version+1}
  }
  check(admin,forbidden);
+ if(op==='deleteFinished'){
+  check(phase==='finished','Удалить можно только завершённый бой.');
+  // D1 executes a batch atomically. Every statement checks the same archived revision.
+  const condition="id=? AND EXISTS (SELECT 1 FROM battles WHERE id=? AND rev=? AND phase='finished')";
+  const statements=['battle_orders','battle_history','battle_members'].map(table=>
+   stmt('DELETE FROM '+table+' WHERE '+condition,id,id,r.rev));
+  statements.push(stmt("DELETE FROM battles WHERE id=? AND rev=? AND phase='finished'",id,r.rev));
+  const result=await db.batch(statements);
+  check(result.at(-1).meta.changes>0,stale);
+  return {ok:true,id}
+ }
  let remove=[];
  switch(op){
  case 'draft':case 'start':
