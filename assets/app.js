@@ -517,8 +517,56 @@
   });
 
   /* ---------------- top bar & login ---------------- */
+  // Проверка приглашений не загружает редактор или каталоги.
+  let battleToken=null, battleUI=null, battleTimer=0;
+  function syncInvites(ses) {
+    const token=DEMO?null:ses?.token;
+    if(token===battleToken)return;
+    battleToken=token;
+    clearTimeout(battleTimer);
+    battleUI?.destroy();battleUI=null;
+    document.querySelectorAll("[data-invite-entry]").forEach(n=>n.remove());
+    if(!token)return;
+    const valid=()=>token===battleToken;
+    const rpc=async(op,args={})=>{
+      if(!valid())throw Error("Смена учётной записи");
+      const result=await post({...args,action:"battle",op,token});
+      if(!valid())throw Error("Смена учётной записи");
+      return result;
+    };
+    const entry=document.createElement("button");
+    entry.type="button";entry.className="btn";entry.dataset.inviteEntry="1";
+    const manage=entry.cloneNode();
+    manage.textContent="Управление сражениями";
+    entry.onclick=manage.onclick=async()=>{
+      try {
+        const {openBattles}=await import("./battles.js?v=20261207-5");
+        if(!valid())return;
+        if($("#adminDialog").open)$("#adminDialog").close();
+        battleUI?.destroy();
+        battleUI=openBattles({rpc,session:ses,states:[...state.byId.values()],api:API,
+          army:stateId=>post({action:"adminReadArmy",stateId,token}),refresh:poll});
+      }catch(e){if(valid())alert(e.message)}
+    };
+    async function poll(){
+      if(!valid())return;
+      clearTimeout(battleTimer);
+      try{
+        const {rooms}=await rpc("list");
+        if(!valid())return;
+        if(ses.role==="admin"||rooms.length){
+          entry.textContent="Сражения"+(rooms.length?" · "+rooms.length:"");
+          if(!entry.isConnected)$("#adminBtn").before(entry);
+          if(ses.role==="admin"&&!manage.isConnected)$("#adminRefresh").after(manage);
+        }else{entry.remove();battleUI?.destroy();battleUI=null}
+      }catch{if(!valid())return}
+      clearTimeout(battleTimer);battleTimer=setTimeout(poll,30000);
+    }
+    poll();
+  }
   function renderBar() {
     const ses = state.session;
+    syncInvites(ses);
     const own = ses && ses.stateId && state.byId.get(ses.stateId);
     $("#loginBtn").textContent = ses ? "Выйти" : "Войти";
     $("#loginBtn").classList.toggle("btn--ghost", !!ses);

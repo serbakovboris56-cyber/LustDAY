@@ -10,6 +10,7 @@ const SNAPSHOT_MAX_AGE = 30 * 60 * 1000;   // старше — пересобр�
 const COLORS = ["#C8463A", "#3D7FCF", "#3E9E62", "#C9A646", "#9277C9", "#4FA3A0", "#B8734A", "#D46A9F", "#7E8C99", "#8FB34A", "#E08A3C", "#5B6FD6", "#A64A6E", "#3FB6C9", "#B0A060"];
 const ESTATES = ["Крестьяне", "Ремесленники", "Торговцы", "Священники", "Феодалы"];
 const RESOURCE_NAMES = ["Золото", "Железо", "Драг. камни", "Уголь", "Соль", "Благовония", "Шёлк"];
+import { battle } from "./battles.js";
 import { handleMcp } from "./mcp.js";
 import { parseVerdict, applyEffects, modEffectText, syncRegionBuildings } from "./effects.js";
 import { ARMY_RANGES, parseArmy, applyArmyPatch, armyData, diffArmy, UNIT_STATES as UNIT_STATES_LIST, WEAPON_LIST as WEAPON_NAMES, DEPOT_KINDS as DEPOT_KIND_NAMES } from "./army.js";
@@ -56,6 +57,19 @@ export default {
       if (request.method === "POST") {
         let body;
         try { body = JSON.parse(await request.text()); } catch { return reply({ ok: false, error: "Неверный запрос" }, 400); }
+        if (body?.action === "battle") {
+          const user = await readToken(env, body.token);
+          const headers = { "Cache-Control": "private, no-store" };
+          try {
+            const result = await battle(env, user, body);
+            if (result instanceof Response) return new Response(result.body, { headers: { ...cors, ...headers, "Content-Type": "image/webp" } });
+            return reply(result, 200, headers);
+          } catch (e) {
+            const denied = e.message === "Бой недоступен.";
+            if (!denied) console.warn("battle", e.message);
+            return reply({ ok: false, denied, error: /^[А-ЯЁ]/.test(e.message) ? e.message : "Не удалось обработать запрос боя." }, denied ? 403 : 400, headers);
+          }
+        }
         return reply(await handlePost(body, env, ctx, request));
       }
       return reply({ ok: false, error: "Метод не поддерживается" }, 405);

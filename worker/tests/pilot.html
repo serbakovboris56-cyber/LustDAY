@@ -1,0 +1,12 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Хроника · Закрытый стенд</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% 0%,#334d3d,#101a19 74%);color:#eee6cf;font:16px system-ui;display:grid;min-height:100dvh;place-items:center}
+main{width:min(89vw,390px);text-align:center;padding:36px 0}h1{font:normal 52px Georgia;margin:10px 0 24px}
+small{letter-spacing:.16em;text-transform:uppercase;color:#d7bc83}label{display:block;text-align:left;margin:16px 0}
+input,button{font:inherit;border:1px solid #bfa97566;padding:13px;width:100%;background:#11201d;color:inherit;border-radius:6px;margin-top:6px}
+button{cursor:pointer;background:#d6b679;color:#1b231d;font-weight:600}#logout{background:transparent;color:inherit}p{color:#ccc3ab;line-height:1.5}
+</style><main><small>Закрытый стенд</small><h1>Хроника</h1><p>Здесь действуют только тестовые учётные записи. Данные основной игры не меняются.</p>
+<form id="form"><label>Логин<input autocomplete="username" id="login" required></label><label>Пароль<input id="pass" type="password" autocomplete="current-password" required></label><button>Войти</button></form>
+<p id="status" role="status"></p><button id="open" hidden>Сражения</button><button id="logout" hidden>Выйти</button></main>
+<script type="module" src="/client.js"></script></html>
