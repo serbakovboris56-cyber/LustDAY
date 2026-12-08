@@ -540,7 +540,7 @@
     manage.textContent="Управление сражениями";
     entry.onclick=manage.onclick=async()=>{
       try {
-        const {openBattles}=await import("./battles.js?v=20261207-6");
+        const {openBattles}=await import("./battles.js?v=20261208-1");
         if(!valid())return;
         if($("#adminDialog").open)$("#adminDialog").close();
         battleUI?.destroy();

@@ -1,11 +1,20 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Хроника · Закрытый стенд</title>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@500;700&family=Alegreya+Sans:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% 0%,#334d3d,#101a19 74%);color:#eee6cf;font:16px system-ui;display:grid;min-height:100dvh;place-items:center}
-main{width:min(89vw,390px);text-align:center;padding:36px 0}h1{font:normal 52px Georgia;margin:10px 0 24px}
-small{letter-spacing:.16em;text-transform:uppercase;color:#d7bc83}label{display:block;text-align:left;margin:16px 0}
-input,button{font:inherit;border:1px solid #bfa97566;padding:13px;width:100%;background:#11201d;color:inherit;border-radius:6px;margin-top:6px}
-button{cursor:pointer;background:#d6b679;color:#1b231d;font-weight:600}#logout{background:transparent;color:inherit}p{color:#ccc3ab;line-height:1.5}
+:root{color-scheme:dark;--ink:#000;--banner:#1a1a1a;--gold:#ffd700;--gold-soft:rgba(255,215,0,.66);--gold-faint:rgba(255,215,0,.14);--rule:rgba(255,215,0,.24);--deficit:#f07a62;--serif:'Alegreya SC',Georgia,serif;--sans:'Alegreya Sans','Segoe UI',system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ink);color:var(--gold);font:16px/1.5 var(--sans);display:grid;min-height:100dvh;place-items:center}
+main{width:min(89vw,390px);text-align:center;padding:36px 0}
+h1{font:700 52px/1 var(--serif);margin:10px 0 24px}
+small{letter-spacing:.16em;text-transform:uppercase;color:var(--gold-soft)}
+label{display:block;text-align:left;margin:16px 0}
+input,button{font:inherit;border:1px solid var(--rule);padding:10px;width:100%;background:var(--banner);color:inherit;border-radius:2px;margin-top:6px}
+button{cursor:pointer;background:var(--gold);color:var(--ink);font-weight:700;border-color:var(--gold)}
+button:hover{background:#ffe34d}
+#logout{background:transparent;color:inherit}
+#logout:hover{background:var(--gold-faint)}
+p{color:var(--gold-soft)}
 </style><main><small>Закрытый стенд</small><h1>Хроника</h1><p>Здесь действуют только тестовые учётные записи. Данные основной игры не меняются.</p>
 <form id="form"><label>Логин<input autocomplete="username" id="login" required></label><label>Пароль<input id="pass" type="password" autocomplete="current-password" required></label><button>Войти</button></form>
 <p id="status" role="status"></p><button id="open" hidden>Сражения</button><button id="logout" hidden>Выйти</button></main>
