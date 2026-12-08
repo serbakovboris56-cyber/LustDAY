@@ -11,10 +11,10 @@ const col=s=>/^#[a-f0-9]{6}$/i.test(s)?s:'#9b6847';
 export function openBattles({rpc,session,states,army,api,refresh}){
  const admin=session.role==='admin',me=session.stateId;
  const host=document.createElement('dialog');
- host.style.cssText='width:100vw;height:100dvh;max-width:none;max-height:none;padding:0;border:0;background:#101a19;color:#efe7ce;margin:0;overflow:hidden';
+ host.style.cssText='width:100vw;height:100dvh;max-width:none;max-height:none;padding:0;border:0;background:var(--ink);color:var(--gold);margin:0;overflow:hidden';
  const root=host.attachShadow?document.createElement('div'):null;
  host.append(root);const dom=root.attachShadow({mode:'open'});
- dom.innerHTML='<link rel="stylesheet" href="./assets/battles.css?v=20261207-6"><main></main><output hidden></output>';
+ dom.innerHTML='<link rel="stylesheet" href="./assets/battles.css?v=20261208-1"><main></main><output hidden></output>';
  document.body.append(host);host.showModal();
  const $=id=>dom.getElementById(id),main=dom.querySelector('main'),notice=dom.querySelector('output');
  let r=null,board=null,maps=null,cleanup=()=>{},timer,alive=true,gen=0,dirty=false,busy=false,roomUI=null;
@@ -171,12 +171,12 @@ export function openBattles({rpc,session,states,army,api,refresh}){
    }else{
     const mark=symbol(u);
     ctx.save();ctx.translate(-.76,-.88);ctx.scale(.0475,.0475);
-    ctx.strokeStyle='#152123ad';ctx.lineWidth=1.45;ctx.lineJoin='round';ctx.stroke(mark.shape);
+    ctx.strokeStyle='#000000ad';ctx.lineWidth=1.45;ctx.lineJoin='round';ctx.stroke(mark.shape);
     ctx.fillStyle='#fff6d9';ctx.fill(mark.shape,'evenodd');ctx.restore()
    }
    const label=u.kind==='unit'?String(u.count):u.name.slice(0,22);
    ctx.font='bold .8px Arial';ctx.textAlign='center';const w=ctx.measureText(label).width+.45;
-   ctx.fillStyle='#121915ec';ctx.fillRect(-w/2,.56,w,1);ctx.fillStyle='#fff2cf';ctx.fillText(label,0,1.32);ctx.restore()
+   ctx.fillStyle='#000000ed';ctx.fillRect(-w/2,.56,w,1);ctx.fillStyle='#FFD700';ctx.fillText(label,0,1.32);ctx.restore()
   }
   function paint(){
    ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,cv.width,cv.height);ctx.save();ctx.translate(ox,oy);ctx.scale(scale,scale);ctx.beginPath();ctx.rect(0,0,144,90);ctx.clip();
