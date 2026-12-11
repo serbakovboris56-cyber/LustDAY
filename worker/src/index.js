@@ -10,6 +10,7 @@ const SNAPSHOT_MAX_AGE = 30 * 60 * 1000;   // старше — пересобр�
 const COLORS = ["#C8463A", "#3D7FCF", "#3E9E62", "#C9A646", "#9277C9", "#4FA3A0", "#B8734A", "#D46A9F", "#7E8C99", "#8FB34A", "#E08A3C", "#5B6FD6", "#A64A6E", "#3FB6C9", "#B0A060"];
 const ESTATES = ["Крестьяне", "Ремесленники", "Торговцы", "Священники", "Феодалы"];
 const RESOURCE_NAMES = ["Золото", "Железо", "Драг. камни", "Уголь", "Соль", "Благовония", "Шёлк"];
+import { MAX_REGIONS, REGION_RANGE, regionLayout, expandRegionRequests } from "./regions.js";
 import { battleRoster } from "./battle-roster.js";
 import { battle } from "./battles.js";
 import { handleMcp } from "./mcp.js";
@@ -376,7 +377,7 @@ async function googleToken(env, scope = SCOPE_READ) {
 const BUILT_RANGE = "'Стройки'!B1:K250";
 const RANGES = [
   "'Расчёты'!B1:B161",
-  "'Регионы'!A4:R21",
+  REGION_RANGE,
   "'Ресурсы'!B4:B10",
   "'Армия'!Q65",
   "'Модификаторы'!A5:E104",
@@ -414,7 +415,7 @@ function parseLedger(vr, startYear) {
   const num = (x) => { const v = Number(x); return Number.isFinite(v) ? v : 0; };
 
   const turn = n(154);
-  const regions = regionRows.filter((r) => String(cell(r, 0)).trim()).map((r) => ({
+  const regions = regionLayout(regionRows).rows.filter((r) => String(cell(r, 0)).trim()).map((r) => ({
     name: String(cell(r, 0)), type: String(cell(r, 1)), population: round(num(cell(r, 2))),
     loyalty: round(num(cell(r, 13))), food: round(num(cell(r, 14))), craft: round(num(cell(r, 15))), trade: round(num(cell(r, 16))),
     buildings: String(cell(r, 17)).split(/[,;\n]/).map((x) => x.trim()).filter(Boolean),
@@ -861,7 +862,7 @@ async function stateRow(env, stateId) {
   return r;
 }
 
-const INPUT_RANGES = ["'Статистика'!B3", "'Регионы'!A4:R21", "'Ресурсы'!B4:B10", "'Расчёты'!B70:B73", "'Расчёты'!B85:B89", "'Расчёты'!B104", "'Расчёты'!B143:B144", "'Стройки'!O4",
+const INPUT_RANGES = ["'Статистика'!B3", REGION_RANGE, "'Ресурсы'!B4:B10", "'Расчёты'!B70:B73", "'Расчёты'!B85:B89", "'Расчёты'!B104", "'Расчёты'!B143:B144", "'Стройки'!O4",
   "'Журнал'!A4:R4", "'Расчёты'!B105", "'Расчёты'!B154",
   // 11.. новые блоки: накопленное единство, лист «Стройки» (авто, приоритет, построено), лимит построек за ход и текущие остатки (только чтение)
   "'Расчёты'!B133", "'Стройки'!A12:O130", "'Стройки'!O8", "'Расчёты'!B150:B151", "'Расчёты'!B156:B157", "'Расчёты'!B39"];
@@ -897,9 +898,10 @@ async function readInputs(env, r) {
   const v = data.valueRanges.map((x) => x.values || []);
   const num = (x) => { const n = Number(x); return Number.isFinite(n) ? n : 0; };
   const cell = (rows, i, j = 0) => (rows[i] && rows[i][j] !== undefined ? rows[i][j] : "");
+  const layout = regionLayout(v[1]);
   const regions = [];
-  for (let i = 0; i < 18; i++) {
-    const row = v[1][i] || [];
+  for (let i = 0; i < layout.capacity; i++) {
+    const row = layout.rows[i] || [];
     if (!String(cell([row], 0)).trim()) continue;
     regions.push({ row: 4 + i, name: String(row[0]), type: String(row[1] || ""),
       estates: ESTATE_KEYS.map((_, k) => num(row[3 + k])), loyalty: ESTATE_KEYS.map((_, k) => num(row[8 + k])), buildings: String(row[17] || "") });
@@ -908,6 +910,8 @@ async function readInputs(env, r) {
     turn: num(cell(v[10], 0)),
     inputs: {
       name: String(cell(v[0], 0)),
+      regionCapacity: layout.capacity,
+      maxRegions: MAX_REGIONS,
       regions,
       resources: RESOURCE_NAMES.map((name, i) => ({ name, count: num(cell(v[2], i)) })),
       crises: MANUAL_CRISES.map((name, i) => ({ name, on: cell(v[3], i) === "ДА" })),
@@ -962,7 +966,19 @@ async function adminWriteInputs(env, ctx, stateId, inp, undoOf = 0) {
   // старые значения — для журнала правок и отката; без них запись всё равно идёт (кроме модификаторов и строек: их пишем по разнице)
   const before = await readInputs(env, r).catch(() => null);
   const extra = before && inp.construction && typeof inp.construction === "object" ? syncBuiltToRegions(inp, before.inputs) : [];
-  const data = inputsData(inp);
+  let capacity = before && before.inputs.regionCapacity;
+  if (Array.isArray(inp.regions)) {
+    if (!before) throw new HttpError("Не удалось прочитать регионы перед сохранением.");
+    if (inp.regions.length > MAX_REGIONS) throw new HttpError(`Регионов не больше ${MAX_REGIONS}.`);
+    if (inp.regions.length > capacity) {
+      const meta = await sheetsFetch(env, `/v4/spreadsheets/${r.sheet_id}?fields=sheets.properties`);
+      const sheet = meta.sheets.find((s) => s.properties.title === "Регионы");
+      if (!sheet) throw new HttpError("Нет листа «Регионы».");
+      await sheetsFetch(env, `/v4/spreadsheets/${r.sheet_id}:batchUpdate`, { method: "POST", body: JSON.stringify({ requests: expandRegionRequests(sheet.properties.sheetId, capacity) }) });
+      capacity = MAX_REGIONS;
+    }
+  }
+  const data = inputsData(inp, capacity);
   data.push(...extra);
   if (inp.modifiers !== undefined || inp.construction !== undefined) {
     if (!before) throw new HttpError("Не удалось прочитать таблицу перед записью модификаторов и строек.");
@@ -991,7 +1007,7 @@ async function keepCrisisFormulas(env, r, data) {
 }
 
 // Ячейки для values:batchUpdate по присланным блокам ввода.
-function inputsData(inp) {
+function inputsData(inp, regionCapacity = 18) {
   const n = (x, min = -1e9, max = 1e12) => { const v = Number(x); return Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : 0; };
   const data = [];
   if (inp.name !== undefined) data.push({ range: "'Статистика'!B3", values: [[String(inp.name).slice(0, 80)]] });
@@ -1014,10 +1030,11 @@ function inputsData(inp) {
   }
   if (inp.unity !== undefined) data.push({ range: "'Расчёты'!B133", values: [[Math.round(n(inp.unity, -1000, 1000) * 100) / 100]] });
   if (Array.isArray(inp.regions)) {
-    if (inp.regions.length > 18) throw new HttpError("Регионов не больше 18.");
-    // Строки 4..21 переписываем по порядку; формулы в C, N–Q не трогаем.
+    if (inp.regions.length > Math.max(MAX_REGIONS, regionCapacity)) throw new HttpError(`Регионов не больше ${MAX_REGIONS}.`);
+    if (inp.regions.length > regionCapacity) throw new HttpError("Недостаточно строк для регионов.");
+    // Строки регионов переписываем по порядку; формулы в C, N–Q не трогаем.
     const ab = [], dm = [], rr = [];
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < regionCapacity; i++) {
       const g = inp.regions[i];
       if (g && String(g.name || "").trim()) {
         ab.push([String(g.name).trim().slice(0, 60), String(g.type || "Город").slice(0, 30)]);
@@ -1025,7 +1042,7 @@ function inputsData(inp) {
         rr.push([String(g.buildings || "").slice(0, 500)]);
       } else { ab.push(["", ""]); dm.push(Array(10).fill("")); rr.push([""]); }
     }
-    data.push({ range: "'Регионы'!A4:B21", values: ab }, { range: "'Регионы'!D4:M21", values: dm }, { range: "'Регионы'!R4:R21", values: rr });
+    data.push({ range: `'Регионы'!A4:B${regionCapacity + 3}`, values: ab }, { range: `'Регионы'!D4:M${regionCapacity + 3}`, values: dm }, { range: `'Регионы'!R4:R${regionCapacity + 3}`, values: rr });
   }
   return data;
 }
@@ -2049,11 +2066,11 @@ function builtRows(rows) {
 
 // Регионы с постройками и «Построено» по названию здания с листа «Стройки».
 async function readBuildings(env, r) {
-  const qs = ["'Регионы'!A4:R21", BUILT_RANGE].map((x) => "ranges=" + encodeURIComponent(x)).join("&");
+  const qs = [REGION_RANGE, BUILT_RANGE].map((x) => "ranges=" + encodeURIComponent(x)).join("&");
   const data = await sheetsFetch(env, `/v4/spreadsheets/${r.sheet_id}/values:batchGet?${qs}&valueRenderOption=UNFORMATTED_VALUE`);
   const [reg, bld] = data.valueRanges.map((x) => x.values || []);
   const regions = [];
-  reg.forEach((row, i) => { if (String(row[0] || "").trim()) regions.push({ row: 4 + i, name: String(row[0]), type: String(row[1] || ""), buildings: String(row[17] || "") }); });
+  regionLayout(reg).rows.forEach((row, i) => { if (String(row[0] || "").trim()) regions.push({ row: 4 + i, name: String(row[0]), type: String(row[1] || ""), buildings: String(row[17] || "") }); });
   return { regions, ...builtRows(bld) };
 }
 
@@ -2068,7 +2085,7 @@ async function adminReadBuildings(env, stateId) {
 async function adminWriteBuildings(env, stateId, body) {
   const r = await stateRow(env, stateId);
   const row = Number(body.row);
-  if (!(row >= 4 && row <= 21)) return { ok: false, error: "Неверная строка региона." };
+  if (!(Number.isInteger(row) && row >= 4)) return { ok: false, error: "Неверная строка региона." };
   const before = await readInputs(env, r);
   const reg = before.inputs.regions.find((g) => g.row === row);
   if (!reg || reg.name !== String(body.name || "")) return { ok: false, error: "Регионы в таблице изменились. Откройте вкладку заново." };

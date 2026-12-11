@@ -1648,7 +1648,7 @@ function applyTurn(p) {
   if (reg && p.popGrowth !== 0) distributePopGrowthToRegions(reg, p.popGrowth, noGrowth);
   // Лояльность: «Итог» блока «Изменение лояльности» применяется ко всем регионам (0…100), ручные поправки обнуляются.
   if (reg && p.loyDelta.some(d => d !== 0)) {
-    const data = reg.getRange(4, 1, 18, 13).getValues();
+    const data = reg.getRange(4, 1, regionCapacity_(reg), 13).getValues();
     data.forEach((d, i) => {
       if (!d[0]) return;
       const vals = [0, 1, 2, 3, 4].map(k => Math.max(0, Math.min(100, (Number(d[8 + k]) || 0) + p.loyDelta[k])));
@@ -1758,7 +1758,7 @@ function wizardValidate() {
   const res = ss.getSheetByName("Ресурсы");
   if (res) { const e = res.getRange(4, 2, 7, 1).getValues().filter(r => num(r[0]) === null).length; if (e > 0) problems.push("Ресурсы: " + e + " пустых."); else ok.push("Ресурсы заполнены"); } else problems.push("Нет листа «Ресурсы»");
   const reg = ss.getSheetByName("Регионы");
-  if (reg) { const rows = reg.getRange(4, 1, 18, 3).getValues(); const bad = []; let t = 0; rows.forEach(r => { if (!r[0]) return; t++; const pop = num(r[2]); if (pop === null || pop <= 0) bad.push(r[0]); }); if (bad.length > 0) problems.push("Регионы без населения: " + bad.join(", ")); else if (t === 0) problems.push("Регионы: нет ни одного"); else ok.push("Регионы заполнены (" + t + ")"); } else problems.push("Нет листа «Регионы»");
+  if (reg) { const rows = reg.getRange(4, 1, regionCapacity_(reg), 3).getValues(); const bad = []; let t = 0; rows.forEach(r => { if (!r[0]) return; t++; const pop = num(r[2]); if (pop === null || pop <= 0) bad.push(r[0]); }); if (bad.length > 0) problems.push("Регионы без населения: " + bad.join(", ")); else if (t === 0) problems.push("Регионы: нет ни одного"); else ok.push("Регионы заполнены (" + t + ")"); } else problems.push("Нет листа «Регионы»");
   const bld = ss.getSheetByName("Стройки");
   if (bld) {
     const lastB = parseInt(DOCPROPS_().getProperty("LAST_B_ROW")) || bldLayout().last;
@@ -1972,7 +1972,16 @@ function resolveEvent(rowIdx, choice) {
 function rollEventFromMenu() { const e = rollRandomEvent(); SpreadsheetApp.getUi().alert(e.art + "  " + e.name + "\n\n" + e.description + "\n\n" + e.variants.map((v, i) => (i + 1) + ". " + v).join("\n") + "\n\nЗагляни в лист «События», чтобы записать решение."); }
 function showActiveEvents() { const evs = getActiveEvents(); if (evs.length === 0) { SpreadsheetApp.getUi().alert("Активных событий нет."); return; } SpreadsheetApp.getUi().alert(evs.map(e => e.art + "  " + e.name + "\n" + e.description + "\nВарианты:\n" + e.variants).join("\n\n———\n\n")); }
 // Прирост населения по регионам: одно чтение блока A4:H21 и по одной записи на регион (а не по ячейке) — ход быстрее.
-function distributePopGrowthToRegions(reg, growth, noGrowth) { growth = Math.round(Number(growth) || 0); if (growth === 0) return; const skip = (j) => !!(noGrowth && noGrowth[j]); const FIRST = 4, LAST = 21; const block = reg.getRange(FIRST, 1, LAST - FIRST + 1, 8).getValues(); const regions = []; let grandTotal = 0; block.forEach((row, i) => { if (!row[0]) return; const pop = row.slice(3, 8).map(v => Math.max(0, Math.round(Number(v) || 0))); const total = pop.reduce((a, b, j) => a + (skip(j) ? 0 : b), 0); if (total <= 0) return; regions.push({ row: FIRST + i, pop, total }); grandTotal += total; }); if (grandTotal === 0 || regions.length === 0) return; const regionShares = distributeByLargestRemainder(regions.map(x => x.total), grandTotal, growth); regions.forEach((region, i) => { const regionGrowth = regionShares[i]; if (regionGrowth === 0) return; const estateShares = distributeByLargestRemainder(region.pop.map((v, j) => (skip(j) ? 0 : v)), region.total, regionGrowth); reg.getRange(region.row, 4, 1, 5).setValues([region.pop.map((v, j) => Math.max(0, v + estateShares[j]))]); }); }
+// Число строк данных определяется границей итогового блока, в том числе
+// после расширения таблицы с сайта. Итоговые строки не являются регионами.
+function regionCapacity_(reg) {
+  const rows = reg.getRange(4, 1, reg.getMaxRows() - 3, 1).getValues();
+  const end = rows.findIndex(r => String(r[0] || "").replace(/\s/g, "").toUpperCase() === "ИТОГОПОГОСУДАРСТВУ");
+  if (end < 1) throw new Error("Не найден итоговый блок листа Регионы");
+  return end;
+}
+
+function distributePopGrowthToRegions(reg, growth, noGrowth) { growth = Math.round(Number(growth) || 0); if (growth === 0) return; const skip = (j) => !!(noGrowth && noGrowth[j]); const FIRST = 4, LAST = 3 + regionCapacity_(reg); const block = reg.getRange(FIRST, 1, LAST - FIRST + 1, 8).getValues(); const regions = []; let grandTotal = 0; block.forEach((row, i) => { if (!row[0]) return; const pop = row.slice(3, 8).map(v => Math.max(0, Math.round(Number(v) || 0))); const total = pop.reduce((a, b, j) => a + (skip(j) ? 0 : b), 0); if (total <= 0) return; regions.push({ row: FIRST + i, pop, total }); grandTotal += total; }); if (grandTotal === 0 || regions.length === 0) return; const regionShares = distributeByLargestRemainder(regions.map(x => x.total), grandTotal, growth); regions.forEach((region, i) => { const regionGrowth = regionShares[i]; if (regionGrowth === 0) return; const estateShares = distributeByLargestRemainder(region.pop.map((v, j) => (skip(j) ? 0 : v)), region.total, regionGrowth); reg.getRange(region.row, 4, 1, 5).setValues([region.pop.map((v, j) => Math.max(0, v + estateShares[j]))]); }); }
 function distributeByLargestRemainder(weights, totalWeight, amount) { const n = weights.length; if (n === 0 || totalWeight === 0 || amount === 0) return new Array(n).fill(0); const sign = amount < 0 ? -1 : 1; const abs = Math.abs(amount); const raw = weights.map(w => abs * w / totalWeight); const floors = raw.map(x => Math.floor(x)); const used = floors.reduce((a, b) => a + b, 0); let remainder = abs - used; const idx = raw.map((x, i) => ({ i, frac: x - Math.floor(x), w: weights[i] })).sort((a, b) => (b.frac - a.frac) || (b.w - a.w)); const result = floors.slice(); for (let k = 0; k < remainder; k++) { result[idx[k % n].i] += 1; } return result.map(x => x * sign); }
 function getRegionsForPanel() {
   const ws = ensureRegionsSheet();
