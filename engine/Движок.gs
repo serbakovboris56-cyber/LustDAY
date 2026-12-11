@@ -10,7 +10,7 @@
  * Ответ: { ok: true, ... } или { ok: false, error, code? }.
  */
 
-const ENGINE_VERSION = "1.2";
+const ENGINE_VERSION = "1.3";
 const BACKUP_FOLDER = "ВПИ — бэкапы перед ходом";
 
 function doPost(e) {
@@ -20,7 +20,7 @@ function doPost(e) {
   if (!secret) return reply_({ ok: false, code: "no_secret", error: "У Движка не задан ключ: выполните функцию setupEngine." });
   if (String(req.secret || "") !== secret) return reply_({ ok: false, code: "bad_secret", error: "Неверный ключ Движка. Скопируйте ключ из журнала setupEngine в «Управление» на сайте." });
   try {
-    if (req.action === "ping") return reply_({ ok: true, version: ENGINE_VERSION });
+    if (req.action === "ping") return reply_({ ok: true, version: ENGINE_VERSION, expandedRegions: typeof regionCapacity_ === "function" });
     openState_(req.sheetId);
     switch (req.action) {
       case "status": return reply_({ ok: true, turn: getCurrentTurn(), name: ENGINE_SS_.getName() });

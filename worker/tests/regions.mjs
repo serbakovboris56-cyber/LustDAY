@@ -78,3 +78,25 @@ test('turn engine distributes population to all 50 regions, excluding totals and
   assert.deepEqual(writes.at(-1).values,[101,10,0,0,0]);
   assert.equal(writes.reduce((n,x)=>n+x.values[0]-100,0),50);
 });
+
+test('real engine call refuses old engine before mutating expanded states, permits capable engine and legacy states',async()=>{
+  const updatedServer=readFileSync(new URL('../src/index.js',import.meta.url),'utf8');
+  const code=updatedServer.match(/async function engineCall\([\s\S]*?\n\}/)[0];
+  for(const [count,capable] of [[19,false],[50,true],[18,false]]){
+    const calls=[];
+    const engineCall=new Function('engineConfig','sheetsFetch','regionLayout','HttpError','fetch',code+';return engineCall;')(
+      async()=>({url:'https://test.invalid',secret:'test-only'}),
+      async()=>({values:[...Array.from({length:50},(_,i)=>i<count?[`Земля ${i}`]:[]),['И Т О Г О   П О   Г О С У Д А Р С Т В У']]}),
+      regionLayout,Error,async(url,request)=>{
+        const q=JSON.parse(request.body);calls.push(q.action);
+        return {text:async()=>JSON.stringify({ok:true,expandedRegions:capable})};
+      });
+    if(count>18&&!capable){
+      await assert.rejects(engineCall({}, {action:'apply',sheetId:'test'}),/ход не применён/);
+      assert.deepEqual(calls,['ping']);
+    }else{
+      assert.equal((await engineCall({}, {action:'apply',sheetId:'test'})).ok,true);
+      assert.deepEqual(calls,count>18?['ping','apply']:['apply']);
+    }
+  }
+});
