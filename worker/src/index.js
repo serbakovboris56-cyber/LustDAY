@@ -1601,6 +1601,13 @@ async function engineConfig(env) {
 async function engineCall(env, payload) {
   const cfg = await engineConfig(env);
   if (!cfg.url || !cfg.secret) throw new HttpError("Движок не подключён: «Управление» → «Движок хода».");
+  if (payload.action === "apply") {
+    const names = await sheetsFetch(env, `/v4/spreadsheets/${payload.sheetId}/values/${encodeURIComponent("'Регионы'!A4:A")}?valueRenderOption=UNFORMATTED_VALUE`);
+    if (regionLayout(names.values || []).rows.slice(18).some((r) => String(r[0] || "").trim())) {
+      const engine = await engineCall(env, { action: "ping" });
+      if (!engine.ok || !engine.expandedRegions) throw new HttpError("Для хода с более чем 18 регионами обновите Код.gs и Движок.gs в Apps Script и опубликуйте новую версию Движка (1.3). Регионы сохранены; ход не применён.");
+    }
+  }
   let res;
   try {
     // Apps Script отвечает перенаправлением на script.googleusercontent.com — fetch идёт за ним сам
