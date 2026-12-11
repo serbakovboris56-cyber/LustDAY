@@ -1176,7 +1176,8 @@
   $("#statsBody").addEventListener("click", (e) => {
     if (e.target.id === "addRegion") {
       const rows = $("#regionRows");
-      if (rows.children.length >= 18) { $("#statsMsg").textContent = "Регионов не больше 18."; return; }
+      const limit = Math.max(50, statsInputs && statsInputs.regionCapacity || 0);
+      if (rows.children.length >= limit) { $("#statsMsg").textContent = `Регионов не больше ${limit}.`; return; }
       rows.insertAdjacentHTML("beforeend", regionRowHTML());
     }
     if (e.target.closest("[data-del-region]")) e.target.closest("tr").remove();

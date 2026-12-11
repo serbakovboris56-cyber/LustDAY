@@ -1,3 +1,4 @@
+import { MAX_REGIONS } from "./regions.js";
 /**
  * ВПИ — эффекты вердиктов.
  * parseVerdict: текст вердикта администратора → список операций (ops) для предпросмотра.
@@ -373,7 +374,7 @@ export function applyEffects(inputs, ops, opts = {}) {
         const regs = take("regions");
         let g = regs.find((x) => low(x.name) === low(name));
         if (!g) {
-          if (regs.length >= 18) { warnings.push("Регионов уже 18: «" + name + "» не добавлен."); break; }
+          if (regs.length >= Math.max(MAX_REGIONS, inputs.regionCapacity || 0)) { warnings.push("Регионов уже " + MAX_REGIONS + ": «" + name + "» не добавлен."); break; }
           g = { name, type: op.type || "Провинция", estates: [0, 0, 0, 0, 0], loyalty: [50, 50, 50, 50, 50], buildings: "" };
           regs.push(g);
           summary.push(`Новый регион «${name}» (${g.type})`);
