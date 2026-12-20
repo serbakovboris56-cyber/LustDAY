@@ -10,7 +10,7 @@
  * Ответ: { ok: true, ... } или { ok: false, error, code? }.
  */
 
-const ENGINE_VERSION = "1.3";
+const ENGINE_VERSION = "1.4";
 const BACKUP_FOLDER = "ВПИ — бэкапы перед ходом";
 
 function doPost(e) {
@@ -20,7 +20,7 @@ function doPost(e) {
   if (!secret) return reply_({ ok: false, code: "no_secret", error: "У Движка не задан ключ: выполните функцию setupEngine." });
   if (String(req.secret || "") !== secret) return reply_({ ok: false, code: "bad_secret", error: "Неверный ключ Движка. Скопируйте ключ из журнала setupEngine в «Управление» на сайте." });
   try {
-    if (req.action === "ping") return reply_({ ok: true, version: ENGINE_VERSION, expandedRegions: typeof regionCapacity_ === "function" });
+    if (req.action === "ping") return reply_({ ok: true, version: ENGINE_VERSION, magic: true, expandedRegions: typeof regionCapacity_ === "function" });
     openState_(req.sheetId);
     switch (req.action) {
       case "status": return reply_({ ok: true, turn: getCurrentTurn(), name: ENGINE_SS_.getName() });
@@ -72,12 +72,21 @@ function engineApply_(req) {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(30000)) return { ok: false, code: "busy", error: "Движок занят другим ходом, попробуйте через минуту." };
   try {
+    magicRecover_();
     const current = getCurrentTurn();
     if (current >= expected) return { ok: false, code: "already", turn: current, error: "Ход " + expected + " уже применён (в таблице ход " + current + ")." };
     if (current !== expected - 1) return { ok: false, code: "turn_mismatch", turn: current, error: "В таблице ход " + current + ", а применить просили ход " + expected + "." };
     const backup = backupState_("перед ходом " + expected);
+    const pendingKey = "magicPending:" + ENGINE_SS_.getId();
+    const pendingProps = PropertiesService.getScriptProperties();
+    if (magicPlan_()) pendingProps.setProperty(pendingKey, JSON.stringify({backupId: backup.id, expected}));
     const res = wizardApplyTurn();
+    SpreadsheetApp.flush();
+    pendingProps.deleteProperty(pendingKey);
     return { ok: true, turn: res.turn, result: res, backupUrl: backup.url, backupId: backup.id };
+  } catch (error) {
+    magicRecover_();
+    throw error;
   } finally {
     lock.releaseLock();
   }
