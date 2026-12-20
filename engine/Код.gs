@@ -1543,7 +1543,8 @@ function computeTurn() {
   const popPct = num(95);
   const popGrowth = num(96);
   const cleric = num(105);
-  const clericSpent = num(104);
+  const magic = magicPlan_();
+  const clericSpent = num(104) + (magic ? magic.cleric : 0);
   const clericGrowth = num(103);
   const loyaltyFeud = num(63);
   const remIncome = num(26);
@@ -1578,6 +1579,7 @@ function computeTurn() {
   const storeInMon = monIncome - fundInMon;
   const modMon = num(135), modRem = num(136);                 // «Казна/ход», «Склад/ход» активных модификаторов
   const newSklad = sklad + storeInRem - costs.rem + modRem;
+  costs.mon += magic ? magic.upkeep : 0;
   const newKazna = kazna + storeInMon - upkeep - costs.mon + modMon;
   const mods = planModifiers();
 
@@ -1592,7 +1594,7 @@ function computeTurn() {
   const loyalty = {}; ESTATES.forEach((k, i) => loyalty[k] = loyDelta[i]);
 
   return {
-    newTurn, population,
+    newTurn, population, magic,
     newPopulation: Math.round(population + popGrowth),
     popGrowth: Math.round(popGrowth), popPct,
     cleric, clericSpent, newCleric: cleric + clericGrowth - clericSpent, clericGrowth,
@@ -1660,6 +1662,7 @@ function applyTurn(p) {
   calc.getRange("B105").setValue(Math.round(p.newCleric * 100) / 100);
   calc.getRange("B104").setValue(0);
   calc.getRange("B143:B144").setValues([[0], [0]]);
+  magicApply_(p.magic);
   DOCPROPS_().setProperty("LAST_TURN_DATE", new Date().toISOString());
   SpreadsheetApp.flush();
 
